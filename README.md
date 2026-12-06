@@ -12,4 +12,4 @@ Sources (all optional and read-only, a missing source is simply skipped):
 Keys: ←/→ previous/next week, F5 reload, Ctrl+K command palette, F1 help.
 An optional scheduled task (menu ⋯, off by default) opens Bilan on Monday without stealing focus.
 
-License: MIT.
+License: GPL-3.0-or-later.
