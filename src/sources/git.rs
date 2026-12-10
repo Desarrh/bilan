@@ -37,7 +37,8 @@ pub fn charger(lundis: &[NaiveDate], r: &Reglages) -> Vec<Option<Dev>> {
 /// Horodatages des commits d'un dépôt depuis `depuis`, étiquetés du nom du dépôt.
 fn log(depot: &Path, auteur: &str, depuis: i64) -> Option<Vec<(String, i64)>> {
     let mut c = commande("git");
-    c.arg("-C").arg(depot).args(["log", "--all", "--no-merges", "--format=%ct"]);
+    // `--exclude` avant `--all` : sinon chaque `git stash` compte comme un commit.
+    c.arg("-C").arg(depot).args(["log", "--exclude=refs/stash", "--all", "--no-merges", "--format=%ct"]);
     c.arg(format!("--since={depuis}"));
     if !auteur.is_empty() {
         c.arg(format!("--author={auteur}"));

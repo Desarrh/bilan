@@ -38,6 +38,7 @@ struct Runner {
     instance: Option<socle::instance::Instance>,
     /// Un 2e lancement demande de ramener la fenêtre.
     ramener: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    proxy: winit::event_loop::EventLoopProxy<Instant>,
 }
 
 impl Runner {
@@ -82,10 +83,6 @@ impl Runner {
                 gfx.window.request_redraw();
             }
         }
-        if self.ramener.swap(false, std::sync::atomic::Ordering::Relaxed) && !socle::testmode::enabled() {
-            gfx.window.set_minimized(false);
-            gfx.window.focus_window();
-        }
         if app.quitter {
             self.save();
             el.exit();
@@ -94,7 +91,8 @@ impl Runner {
 
     fn save(&mut self) {
         if let Some(app) = self.app.as_mut() {
-            let size = self.gfx.as_ref().map(|g| {
+            // Réduite, la fenêtre mesure 0 × 0 : on garde la taille d'avant.
+            let size = self.gfx.as_ref().filter(|g| g.window.is_minimized() != Some(true)).map(|g| {
                 let sz = g.window.inner_size().to_logical::<f32>(g.window.scale_factor());
                 (sz.width, sz.height)
             });
@@ -149,11 +147,12 @@ impl ApplicationHandler<Instant> for Runner {
             self.app = Some(app::App::new(&self.ctx, self.settings.take().unwrap_or_default()));
             // Instance unique : un 2e lancement manuel ramène cette fenêtre (pas `--auto`, qui reste discret).
             if let Some(inst) = self.instance.take() {
-                let (r, c) = (self.ramener.clone(), self.ctx.clone());
+                // Réveil direct de la boucle : egui ignore une 2e demande tant que la 1re image n'est pas dessinée.
+                let (r, c) = (self.ramener.clone(), self.proxy.clone());
                 inst.listen(move |args| {
                     if !args.iter().any(|a| a == "--auto") {
                         r.store(true, std::sync::atomic::Ordering::Relaxed);
-                        c.request_repaint();
+                        let _ = c.send_event(Instant::now());
                     }
                 });
             }
@@ -177,6 +176,13 @@ impl ApplicationHandler<Instant> for Runner {
     }
 
     fn user_event(&mut self, _el: &ActiveEventLoop, t: Instant) {
+        // Ici et pas dans `paint` : une fenêtre réduite (0 × 0) ne se dessine pas.
+        if self.ramener.swap(false, std::sync::atomic::Ordering::Relaxed) && !socle::testmode::enabled() {
+            if let Some(g) = &self.gfx {
+                g.window.set_minimized(false);
+                g.window.focus_window();
+            }
+        }
         if t <= Instant::now() {
             if let Some(g) = &self.gfx {
                 g.window.request_redraw();
@@ -261,10 +267,11 @@ fn main() {
 
     let Ok(event_loop) = EventLoop::<Instant>::with_user_event().build() else { return };
     let proxy = event_loop.create_proxy();
+    let reveil = proxy.clone();
     let ctx = egui::Context::default();
     ctx.set_request_repaint_callback(move |info| {
         let _ = proxy.send_event(Instant::now() + info.delay);
     });
-    let mut runner = Runner { ctx, gfx: None, app: None, settings: Some(settings), next_repaint: None, discret, started: false, images: 0, instance, ramener: Default::default() };
+    let mut runner = Runner { ctx, gfx: None, app: None, settings: Some(settings), next_repaint: None, discret, started: false, images: 0, instance, ramener: Default::default(), proxy: reveil };
     let _ = event_loop.run_app(&mut runner);
 }

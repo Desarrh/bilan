@@ -110,7 +110,7 @@ pub fn resume(s: &Settings) -> String {
     let (d, j, sp) = std::thread::scope(|t| {
         // git est la seule source lente : une semaine terminée ne bouge plus, son total est mis en cache.
         let d = t.spawn(|| match lire_cache_dev(lundis[0]) {
-            Some(c) => vec![c],
+            Some(c) => vec![Some(c)],
             None => {
                 let d = git::charger(&lundis, &r);
                 ecrire_cache_dev(lundis[0], d.first().cloned().flatten());
@@ -137,21 +137,22 @@ pub fn resume(s: &Settings) -> String {
 #[derive(Serialize, Deserialize)]
 struct CacheDev {
     lundi: String,
-    commits: Option<u32>,
+    commits: u32,
 }
 
 fn cache_dev() -> PathBuf {
     socle::paths::config_dir(APP).join("resume-dev.json")
 }
 
-/// `Some(None)` : semaine en cache sans commit ni source ; `None` : pas de cache pour ce lundi.
-fn lire_cache_dev(lundi: NaiveDate) -> Option<Option<crate::modele::Dev>> {
+fn lire_cache_dev(lundi: NaiveDate) -> Option<crate::modele::Dev> {
     let c: CacheDev = serde_json::from_slice(&std::fs::read(cache_dev()).ok()?).ok()?;
-    (c.lundi == lundi.to_string()).then(|| c.commits.map(|n| crate::modele::Dev { commits: n, ..Default::default() }))
+    (c.lundi == lundi.to_string()).then(|| crate::modele::Dev { commits: c.commits, ..Default::default() })
 }
 
 fn ecrire_cache_dev(lundi: NaiveDate, d: Option<crate::modele::Dev>) {
-    let c = CacheDev { lundi: lundi.to_string(), commits: d.map(|d| d.commits) };
+    // Pas de cache d'un échec (git absent un instant) : il resterait faux toute la semaine.
+    let Some(d) = d else { return };
+    let c = CacheDev { lundi: lundi.to_string(), commits: d.commits };
     if let Ok(b) = serde_json::to_vec(&c) {
         let _ = std::fs::create_dir_all(socle::paths::config_dir(APP));
         let _ = std::fs::write(cache_dev(), b);
@@ -237,14 +238,12 @@ impl App {
         while let Ok(m) = self.rx.try_recv() {
             match m {
                 Msg::Charge(v, ms) => {
-                    let premier = !self.charge;
+                    // Garde la même semaine à l'écran, même si la liste a glissé (rechargement un lundi).
+                    let cible = self.semaines.get(self.i).map_or_else(derniere_semaine, |w| w.lundi);
+                    self.i = v.iter().position(|w| w.lundi == cible).unwrap_or(v.len().saturating_sub(1));
                     self.semaines = v;
                     self.charge = true;
                     self.ms = ms;
-                    if premier {
-                        let d = derniere_semaine();
-                        self.i = self.semaines.iter().position(|w| w.lundi == d).unwrap_or(self.semaines.len().saturating_sub(1));
-                    }
                 }
                 Msg::Maj(r) => {
                     if let Some(r) = &r {
@@ -492,7 +491,7 @@ impl App {
         });
 
         carte(ui, &p, "DEV", |ui| match &s.dev {
-            None => vide(ui, &p, "Git introuvable ou aucun dépôt sous C:\\Dev."),
+            None => vide(ui, &p, &format!("Git introuvable ou aucun dépôt sous {}.", self.s.racines.join(", "))),
             Some(d) => {
                 let actifs = d.par_jour.iter().filter(|n| **n > 0).count();
                 chiffres(ui, &p, &[(d.commits.to_string(), "commits"), (actifs.to_string(), "jours actifs")]);

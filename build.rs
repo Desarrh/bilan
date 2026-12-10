@@ -1,4 +1,4 @@
-// Icône et nom de l'application dans l'exe : visibles dans l'Bilan Windows,
+// Icône et nom de l'application dans l'exe : visibles dans l'explorateur Windows,
 // la barre des tâches et le Gestionnaire des tâches (qui affiche « Bilan »).
 fn main() {
     println!("cargo:rerun-if-changed=assets/icon.ico");

@@ -8,6 +8,8 @@ use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 
 type Photos = BTreeMap<NaiveDate, HashMap<String, u32>>;
+/// Le même, tel qu'écrit dans le fichier.
+type Brut = BTreeMap<String, HashMap<String, u32>>;
 
 #[derive(Deserialize, Default)]
 #[serde(default, rename_all = "camelCase")]
@@ -24,7 +26,7 @@ pub fn dossier_ultimate() -> PathBuf {
 
 /// Lit un fichier JSON de photos ({jour: {id: minutes}}) ; les jours illisibles sont ignorés.
 fn lire_photos(p: &Path) -> Photos {
-    let brut: BTreeMap<String, HashMap<String, u32>> =
+    let brut: Brut =
         std::fs::read(p).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
     brut.into_iter().filter_map(|(j, m)| Some((j.parse().ok()?, m))).collect()
 }
@@ -43,6 +45,16 @@ pub fn photographier(dossier_ultimate: &Path, photos: &Path, aujourdhui: NaiveDa
         .collect();
     if jour.is_empty() {
         return; // bibliothèque absente ou vide : on n'écrase rien
+    }
+    // Ne jamais écraser un historique qu'on n'a pas su lire : abîmé, il est mis de côté ; verrouillé, on attend.
+    match std::fs::read(photos) {
+        Ok(b) if serde_json::from_slice::<Brut>(&b).is_err() => {
+            if std::fs::rename(photos, photos.with_extension("bad")).is_err() {
+                return;
+            }
+        }
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => return,
+        _ => {}
     }
     let mut p = lire_photos(photos);
     if p.get(&aujourdhui) == Some(&jour) {
@@ -84,9 +96,15 @@ fn semaine(lundi: NaiveDate, photos: &Photos, noms: &HashMap<String, String>) ->
     if jf <= jb {
         return None;
     }
+    // Un jeu absent de la photo de départ avec plus de temps que l'intervalle n'en contient vient
+    // d'être ajouté à la bibliothèque : son cumul est ancien, on ne le compte pas.
+    let possible = ((*jf - *jb).num_days() + 1) * 24 * 60;
     let mut v: Vec<(String, u32)> = fin
         .iter()
-        .map(|(id, f)| (id, f.saturating_sub(base.get(id).copied().unwrap_or(0))))
+        .map(|(id, &f)| match base.get(id) {
+            Some(&b) => (id, f.saturating_sub(b)),
+            None => (id, if i64::from(f) <= possible { f } else { 0 }),
+        })
         .filter(|(_, m)| *m > 0)
         .map(|(id, m)| (noms.get(id).filter(|n| !n.is_empty()).unwrap_or(id).clone(), m))
         .collect();
@@ -113,6 +131,9 @@ mod tests {
         let j = semaine(d(16), &p, &noms).unwrap();
         assert_eq!(j.minutes, 90 + 5 + 7);
         assert_eq!(j.top, vec![("Alpha".into(), 90), ("c".into(), 7), ("b".into(), 5)]);
+        // Jeu importé avec 500 h de cumul : ce n'est pas du temps de la semaine.
+        let p2 = ph(&[(15, &[("a", 100)]), (21, &[("a", 130), ("vieux", 30_000)])]);
+        assert_eq!(semaine(d(16), &p2, &noms).unwrap().minutes, 30);
         // Sans photo avant : base = première photo de la semaine.
         let p = ph(&[(18, &[("a", 160)]), (21, &[("a", 190)])]);
         assert_eq!(semaine(d(16), &p, &noms).unwrap().minutes, 30);
@@ -132,6 +153,11 @@ mod tests {
         photographier(&t, &f, d(20));
         let p = lire_photos(&f);
         assert_eq!(p[&d(20)], HashMap::from([("a".to_string(), 30)]));
+        // Fichier abîmé : mis de côté, pas écrasé.
+        std::fs::write(&f, "{abîmé").unwrap();
+        photographier(&t, &f, d(21));
+        assert_eq!(std::fs::read_to_string(f.with_extension("bad")).unwrap(), "{abîmé");
+        assert!(lire_photos(&f).contains_key(&d(21)));
         let _ = std::fs::remove_dir_all(&t);
     }
 }
