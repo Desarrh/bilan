@@ -228,12 +228,35 @@ fn window_icon() -> Option<winit::window::Icon> {
     winit::window::Icon::from_rgba(img.into_raw(), w, h).ok()
 }
 
+const ANGLAIS: &str = include_str!("../lang/en.txt");
+
+/// Langue des réglages, ou celle de Windows.
+fn langue(s: &app::Settings) {
+    socle::i18n::init(&[("en", ANGLAIS)], &s.langue);
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn anglais_complet() {
+        socle::i18n::check(super::ANGLAIS).unwrap();
+        let manque = socle::i18n::missing(std::path::Path::new("src"), super::ANGLAIS);
+        assert!(manque.is_empty(), "textes sans anglais : {manque:#?}");
+        // Les noms passés à `tr` par une variable, que `missing` ne voit pas.
+        let noms = crate::constats::JOURS.iter().chain(&crate::app::MOIS).copied().chain(crate::sources::sport::noms());
+        let manque: Vec<&str> = noms.filter(|n| !super::ANGLAIS.lines().any(|l| l.starts_with(&format!("{n} = ")))).collect();
+        assert!(manque.is_empty(), "noms sans anglais : {manque:#?}");
+    }
+}
+
 fn main() {
     T0.get_or_init(Instant::now);
     // Résumé texte pour le Lanceur : avant l'instance unique, aucune fenêtre ouverte ni ramenée.
     if std::env::args().any(|a| a == "--resume") {
         use std::io::Write;
-        let _ = writeln!(std::io::stdout(), "{}", app::resume(&app::Settings::load()));
+        let s = app::Settings::load();
+        langue(&s);
+        let _ = writeln!(std::io::stdout(), "{}", app::resume(&s));
         return;
     }
     if socle::testmode::enabled() {
@@ -247,6 +270,7 @@ fn main() {
     socle::update::cleanup_old();
     let after_update = socle::update::is_after_update();
     let settings = app::Settings::load();
+    langue(&settings);
 
     // Tâche planifiée : photo du temps de jeu, puis fenêtre seulement si le bilan de la semaine écoulée est nouveau.
     let discret = std::env::args().any(|a| a == "--auto");

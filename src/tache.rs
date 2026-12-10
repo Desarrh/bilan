@@ -4,6 +4,7 @@
 //! Activée seulement depuis les réglages, jamais pendant les tests (règle §0).
 
 use crate::sources::{commande, sortie};
+use socle::tr;
 use std::time::Duration;
 
 const NOM: &str = "Bilan (ouverture du lundi)";
@@ -24,7 +25,7 @@ fn xml(exe: &str) -> String {
 /// Crée (ou remplace) la tâche pour l'exe courant.
 pub fn activer() -> Result<(), String> {
     if socle::testmode::enabled() {
-        return Err("mode test : tâche non créée".into());
+        return Err(tr!("mode test : tâche non créée").into());
     }
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let f = std::env::temp_dir().join("bilan-tache.xml");
@@ -38,11 +39,11 @@ pub fn activer() -> Result<(), String> {
     c.args(["/Create", "/F", "/TN", NOM, "/XML"]).arg(&f);
     let ok = sortie(c, Duration::from_secs(10)).is_some();
     let _ = std::fs::remove_file(&f);
-    if ok { Ok(()) } else { Err("schtasks a refusé la création de la tâche".into()) }
+    if ok { Ok(()) } else { Err(tr!("le Planificateur de tâches a refusé de créer la tâche").into()) }
 }
 
 pub fn desactiver() -> Result<(), String> {
     let mut c = commande("schtasks");
     c.args(["/Delete", "/F", "/TN", NOM]);
-    sortie(c, Duration::from_secs(10)).map(|_| ()).ok_or_else(|| "tâche introuvable ou suppression refusée".into())
+    sortie(c, Duration::from_secs(10)).map(|_| ()).ok_or_else(|| tr!("tâche introuvable ou suppression refusée").into())
 }

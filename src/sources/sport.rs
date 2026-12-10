@@ -84,6 +84,12 @@ struct Etat {
     objectifs: HashMap<String, u32>,
 }
 
+/// Tous les noms affichables (muscles et exercices), en français : le test de traduction les vérifie.
+#[cfg(test)]
+pub fn noms() -> impl Iterator<Item = &'static str> {
+    MUSCLES.iter().map(|m| m.1).chain(CATALOGUE.iter().map(|e| e.1))
+}
+
 /// Le fichier appli-sport-*.json le plus récent (date de modification) parmi ces dossiers.
 pub fn trouver(dossiers: &[PathBuf]) -> Option<PathBuf> {
     let mut best: Option<(std::time::SystemTime, PathBuf)> = None;

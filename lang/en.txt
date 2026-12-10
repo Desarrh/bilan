@@ -1,0 +1,143 @@
+# Bilan in English. One line per string: "français = English". American English.
+@nom = English
+
+# --- Window, menu, command palette ---
+Semaine précédente = Previous week
+Semaine suivante = Next week
+Semaine précédente (←) = Previous week (←)
+Semaine suivante (→) = Next week (→)
+Recharger les données = Refresh data
+Recharger (F5) = Refresh (F5)
+Basculer le thème clair / sombre = Toggle light/dark theme
+Thème clair = Light theme
+Thème sombre = Dark theme
+Ouvrir Bilan chaque lundi = Open Bilan every Monday
+Ne plus ouvrir Bilan le lundi = Stop opening Bilan on Mondays
+Ouvrir le dossier d'export sport = Open workout export folder
+Dossier d'export sport… = Workout export folder…
+Installer la mise à jour = Install update
+Mettre à jour vers {v} = Update to {v}
+Palette de commandes = Command palette
+Raccourcis = Keyboard shortcuts
+
+# --- Notifications ---
+Bilan {v} est disponible (menu ⋯) = Bilan {v} is available (see the ⋯ menu)
+Téléchargement de la mise à jour… = Downloading update…
+Bilan s'ouvrira le lundi = Bilan will open on Mondays
+Ouverture du lundi désactivée = Bilan will no longer open on Mondays
+mode test : tâche non créée = test mode: no task was created
+le Planificateur de tâches a refusé de créer la tâche = Task Scheduler couldn't create the task
+tâche introuvable ou suppression refusée = Couldn't delete the task. It may already be gone.
+
+# --- Week title ---
+Semaine du {a} au {b} {mois} = Week of {mois} {a}–{b}
+Semaine du {a} {m1} au {b} {m2} = Week of {m1} {a} – {m2} {b}
+janvier = January
+février = February
+mars = March
+avril = April
+mai = May
+juin = June
+juillet = July
+août = August
+septembre = September
+octobre = October
+novembre = November
+décembre = December
+L M M J V S D = M T W T F S S
+lundi = Monday
+mardi = Tuesday
+mercredi = Wednesday
+jeudi = Thursday
+vendredi = Friday
+samedi = Saturday
+dimanche = Sunday
+
+# --- Page ---
+Lecture des données… = Loading your week…
+Semaine en cours : chiffres provisoires. = This week isn't over yet, so these numbers may change.
+CONSTATS = HIGHLIGHTS
+SPORT = WORKOUTS
+JEU = GAMING
+DEV = CODE
+PRESSE-PAPIERS ET CAPTURES = CLIPBOARD AND SCREENSHOTS
+Pas de données pour cette semaine. Dans l'appli sport, touche « Exporter », puis dépose le fichier dans Téléchargements (ou le dossier d'export sport du menu ⋯). = No workout data for this week. In your workout app, tap "Exporter" (Export), then save the file to Downloads or to the workout export folder (⋯ menu).
+séance|séances = workout|workouts
+volume (charge × reps) = volume (weight × reps)
+↑ {nom} : {a} → {b} kg = ↑ {nom}: {a} → {b} kg
+Pas assez de relevés d'Ultimate pour estimer cette semaine. = The Ultimate launcher hasn't recorded enough data to estimate this week.
+de jeu = played
+Estimation : écarts entre les relevés de la bibliothèque d'Ultimate (pas des sessions exactes). = An estimate based on how total playtime changed in your Ultimate library, not on individual sessions.
+Git introuvable ou aucun dépôt sous {dossiers}. = Git isn't installed, or there are no repositories in {dossiers}.
+commit|commits = commit|commits
+jour actif|jours actifs = active day|active days
+copie|copies = copy|copies
+capture|captures = screenshot|screenshots
+
+# --- Highlights ---
+{n} séance de sport, contre {m} en moyenne les semaines d'avant.|{n} séances de sport, contre {m} en moyenne les semaines d'avant. = {n} workout, compared with an average of {m} in previous weeks.|{n} workouts, compared with an average of {m} in previous weeks.
+{n} séance de sport.|{n} séances de sport. = {n} workout.|{n} workouts.
+Sous l'objectif de séries : {liste}. = Below your weekly set targets: {liste}.
+Charge en hausse : {liste}. = You lifted heavier: {liste}.
+Environ {h} h de jeu, plus que d'habitude ({m} h). = About {h} h of gaming, more than your usual {m} h.
+Environ {h} h de jeu, moins que d'habitude ({m} h). = About {h} h of gaming, less than your usual {m} h.
+{n} commit|{n} commits = {n} commit|{n} commits
+{n} jour|{n} jours = {n} day|{n} days
+{commits} sur {jours}, surtout le {jour}. = {commits} over {jours}, mostly on {jour}.
+Les semaines à plus de {h} h de jeu : {a} séance(s) en moyenne, contre {b} les autres. = When you game more than {h} h a week, you average {a} workouts, versus {b} in other weeks.
+Les semaines à plus de {h} h de jeu : {a} commits en moyenne, contre {b} les autres. = When you game more than {h} h a week, you average {a} commits, versus {b} in other weeks.
+
+# --- --resume (one line shown by the app launcher) ---
+{h} h de jeu (estimé) = about {h} h of gaming
+{n} séance|{n} séances = {n} workout|{n} workouts
+Semaine : aucune donnée = Last week: no data
+Semaine : {liste} = Last week: {liste}
+
+# --- Muscles and exercises (names from the workout app) ---
+Dos = Back
+Biceps = Biceps
+Avant-bras = Forearms
+Pectoraux = Chest
+Triceps = Triceps
+Épaules = Shoulders
+Quadriceps = Quads
+Ischio-jambiers = Hamstrings
+Adducteurs = Adductors
+Fessiers = Glutes
+Mollets = Calves
+Abdos = Abs
+Tirage vertical = Lat pulldown
+Tirage horizontal = Seated cable row
+Half curl sur table = Table half curl
+Curl strict = Strict curl
+Écarté pectoraux = Pec fly
+Développé machine = Machine chest press
+Triceps au-dessus de la tête = Overhead triceps extension
+Triceps vers le bas = Triceps pushdown
+Élévation latérale poulie = Cable lateral raise
+Presse à cuisses = Leg press
+Leg curl assis = Seated leg curl
+Adducteurs assis = Seated hip adduction
+Hip thrust = Hip thrust
+Mollets debout = Standing calf raise
+Crunch à la poulie = Cable crunch
+Wrist curl = Wrist curl
+Pronation haute (iso) = High pronation (iso)
+Rising = Rising
+Doigts = Finger curl
+Extension poignet et doigts = Wrist and finger extension
+Back pressure = Back pressure
+Side pressure = Side pressure
+Sparring = Sparring
+Flexion avant debout = Standing forward fold
+Ischio-jambiers allongé (PNF) = Lying hamstring stretch (PNF)
+Mollets au mur = Wall calf stretch
+Fessiers en « 4 » = Figure-4 glute stretch
+Rotation externe à la poulie = Cable external rotation
+Face pull = Face pull
+Élévation en T allongé = Prone T raise
+Soulevé de terre roumain profond = Deep Romanian deadlift
+Jefferson curl = Jefferson curl
+Glissement au mur (wall angel) = Wall angel
+Étirement du pectoral = Chest stretch
+Rétraction cervicale = Chin tuck

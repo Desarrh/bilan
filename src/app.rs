@@ -7,7 +7,9 @@ use chrono::{Duration, Local, NaiveDate};
 use egui::{Align, Color32, CornerRadius, FontId, Frame, Layout, Margin, RichText, Sense, Ui, vec2};
 use serde::{Deserialize, Serialize};
 use socle::icons::{self, Icon, Look};
+use socle::i18n::{self, tr, txt};
 use socle::theme::{self, Palette, taille};
+use socle::tr;
 use socle::ui::{Command, Toasts};
 use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, Sender, channel};
@@ -26,6 +28,8 @@ pub static UPDATER: socle::update::Updater = socle::update::Updater {
 #[serde(default)]
 pub struct Settings {
     pub dark: Option<bool>,
+    /// "fr", "en", ou "" = la langue de Windows.
+    pub langue: String,
     /// Tâche planifiée d'ouverture du lundi (désactivée par défaut).
     pub auto: bool,
     pub auteur: String,
@@ -42,6 +46,7 @@ impl Default for Settings {
     fn default() -> Self {
         Settings {
             dark: None,
+            langue: String::new(),
             auto: false,
             auteur: "Desarrh".into(),
             racines: vec![r"C:\Dev".into()],
@@ -123,15 +128,15 @@ pub fn resume(s: &Settings) -> String {
     });
     let mut parts = Vec::new();
     if let Some(j) = j.into_iter().next().flatten() {
-        parts.push(format!("{} h de jeu (estimé)", un(j.minutes as f64 / 60.0)));
+        parts.push(tr!("{h} h de jeu (estimé)", h = un(j.minutes as f64 / 60.0)));
     }
     if let Some(d) = d.into_iter().next().flatten() {
-        parts.push(format!("{} commit{}", d.commits, if d.commits > 1 { "s" } else { "" }));
+        parts.push(tr!("{n} commit|{n} commits", n = d.commits));
     }
     if let Some(sp) = sp.into_iter().next().flatten() {
-        parts.push(format!("{} séance{}", sp.seances, if sp.seances > 1 { "s" } else { "" }));
+        parts.push(tr!("{n} séance|{n} séances", n = sp.seances));
     }
-    if parts.is_empty() { "Semaine : aucune donnée".into() } else { format!("Semaine : {}", parts.join(", ")) }
+    if parts.is_empty() { tr!("Semaine : aucune donnée").into() } else { tr!("Semaine : {liste}", liste = parts.join(", ")) }
 }
 
 #[derive(Serialize, Deserialize)]
@@ -208,7 +213,7 @@ impl App {
             maj: None,
             quitter: false,
         };
-        if let Some(msg) = socle::crash::pending(APP) {
+        if let Some(msg) = socle::crash::pending_toast(APP, APP) {
             app.toasts.error(msg);
         }
         app.recharger();
@@ -247,11 +252,11 @@ impl App {
                 }
                 Msg::Maj(r) => {
                     if let Some(r) = &r {
-                        self.toasts.info(format!("Bilan {} est disponible (menu ⋯)", r.version));
+                        self.toasts.info(tr!("Bilan {v} est disponible (menu ⋯)", v = r.version));
                     }
                     self.maj = r;
                 }
-                Msg::Installe(Err(e)) => self.toasts.error(format!("Mise à jour impossible : {e}")),
+                Msg::Installe(Err(e)) => self.toasts.error(tr!(txt::MAJ_IMPOSSIBLE, e = e)),
                 Msg::Installe(Ok(())) => self.quitter = true,
             }
         }
@@ -267,7 +272,7 @@ impl App {
             self.ctx.request_repaint_after(d);
         }
         if let Some(e) = self.saver.take_error() {
-            self.toasts.error(format!("Réglages non enregistrés : {e}"));
+            self.toasts.error(tr!(txt::REGLAGES_ERREUR, e = e));
         }
     }
 
@@ -295,7 +300,7 @@ impl App {
             Ok(()) => {
                 self.s.auto = on;
                 self.saver.touch();
-                self.toasts.ok(if on { "Bilan s'ouvrira le lundi" } else { "Ouverture du lundi désactivée" });
+                self.toasts.ok(if on { tr!("Bilan s'ouvrira le lundi") } else { tr!("Ouverture du lundi désactivée") });
             }
             Err(e) if !on => {
                 // La tâche n'existait déjà plus : le réglage suit quand même.
@@ -308,20 +313,29 @@ impl App {
     }
 
     fn commandes(&self) -> Vec<Command> {
-        vec![
-            Command::new("prec", "Semaine précédente").keys("←").icon(Icon::ArrowLeft),
-            Command::new("suiv", "Semaine suivante").keys("→").icon(Icon::ArrowRight),
-            Command::new("recharger", "Recharger les sources").keys("F5").icon(Icon::Refresh),
-            Command::new("theme", "Basculer le thème clair / sombre").icon(if self.pal.dark { Icon::Sun } else { Icon::Moon }),
-            Command::new("auto", if self.s.auto { "Ne plus ouvrir Bilan le lundi" } else { "Ouvrir Bilan chaque lundi" }).icon(Icon::Clock),
-            Command::new("sport", "Ouvrir le dossier d'export sport").icon(Icon::Folder),
-            Command::new("maj", "Installer la mise à jour").icon(Icon::Download).enabled(self.maj.is_some()),
-            Command::new("palette", "Palette de commandes").keys("Ctrl+K").icon(Icon::Command),
-            Command::new("aide", "Raccourcis").keys("F1").icon(Icon::Help),
-        ]
+        let mut v = vec![
+            Command::new("prec", tr!("Semaine précédente")).keys("←").icon(Icon::ArrowLeft),
+            Command::new("suiv", tr!("Semaine suivante")).keys("→").icon(Icon::ArrowRight),
+            Command::new("recharger", tr!("Recharger les données")).keys("F5").icon(Icon::Refresh),
+            Command::new("theme", tr!("Basculer le thème clair / sombre")).icon(if self.pal.dark { Icon::Sun } else { Icon::Moon }),
+            Command::new("auto", if self.s.auto { tr!("Ne plus ouvrir Bilan le lundi") } else { tr!("Ouvrir Bilan chaque lundi") }).icon(Icon::Clock),
+            Command::new("sport", tr!("Ouvrir le dossier d'export sport")).icon(Icon::Folder),
+            Command::new("maj", tr!("Installer la mise à jour")).icon(Icon::Download).enabled(self.maj.is_some()),
+            Command::new("palette", tr!("Palette de commandes")).keys("Ctrl+K").icon(Icon::Command),
+            Command::new("aide", tr!("Raccourcis")).keys("F1").icon(Icon::Help),
+        ];
+        v.extend(i18n::commands());
+        v
     }
 
     fn lancer(&mut self, id: &str) {
+        // Choix de la langue (menu ⋯ ou Ctrl+K) ; un code vide = suivre Windows.
+        if let Some(code) = id.strip_prefix(i18n::COMMAND) {
+            i18n::set(code);
+            self.s.langue = code.into();
+            self.saver.touch();
+            return;
+        }
         match id {
             "prec" => self.i = self.i.saturating_sub(1),
             "suiv" => self.i = (self.i + 1).min(self.semaines.len().saturating_sub(1)),
@@ -335,7 +349,7 @@ impl App {
             }
             "maj" => {
                 if let Some(r) = self.maj.clone() {
-                    self.toasts.info("Téléchargement de la mise à jour…");
+                    self.toasts.info(tr!("Téléchargement de la mise à jour…"));
                     let (tx, c) = (self.tx.clone(), self.ctx.clone());
                     std::thread::spawn(move || {
                         let res = UPDATER.install(&r, &|_| {}).and_then(|exe| socle::update::relaunch(&exe));
@@ -378,10 +392,10 @@ impl App {
         egui::Panel::top("barre").frame(Frame::new().fill(p.surface).inner_margin(Margin::symmetric(12, 8))).show(ui, |ui| {
             ui.horizontal(|ui| {
                 let n = self.semaines.len();
-                if ui.add_enabled_ui(self.i > 0, |ui| icons::button(ui, Icon::ArrowLeft, 32.0, Look::tool(&p), "Semaine précédente (←)").clicked()).inner {
+                if ui.add_enabled_ui(self.i > 0, |ui| icons::button(ui, Icon::ArrowLeft, 32.0, Look::tool(&p), tr!("Semaine précédente (←)")).clicked()).inner {
                     faire = Some("prec".into());
                 }
-                if ui.add_enabled_ui(self.i + 1 < n, |ui| icons::button(ui, Icon::ArrowRight, 32.0, Look::tool(&p), "Semaine suivante (→)").clicked()).inner {
+                if ui.add_enabled_ui(self.i + 1 < n, |ui| icons::button(ui, Icon::ArrowRight, 32.0, Look::tool(&p), tr!("Semaine suivante (→)")).clicked()).inner {
                     faire = Some("suiv".into());
                 }
                 let titre = self.semaines.get(self.i).map_or("Bilan".to_string(), |w| titre_semaine(w.lundi));
@@ -389,24 +403,31 @@ impl App {
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     ui.menu_button(RichText::new("⋯").size(18.0), |ui| {
                         let mut auto = self.s.auto;
-                        if ui.checkbox(&mut auto, "Ouvrir Bilan chaque lundi").changed() {
+                        if ui.checkbox(&mut auto, tr!("Ouvrir Bilan chaque lundi")).changed() {
                             faire = Some("auto".into());
                         }
-                        if ui.button("Dossier d'export sport…").clicked() {
+                        if ui.button(tr!("Dossier d'export sport…")).clicked() {
                             faire = Some("sport".into());
                         }
-                        if ui.button("Recharger (F5)").clicked() {
+                        if ui.button(tr!("Recharger (F5)")).clicked() {
                             faire = Some("recharger".into());
                         }
                         if let Some(r) = &self.maj {
-                            if ui.button(format!("Mettre à jour vers {}", r.version)).clicked() {
+                            if ui.button(tr!("Mettre à jour vers {v}", v = r.version)).clicked() {
                                 faire = Some("maj".into());
                             }
                         }
+                        ui.menu_button(tr!(txt::LANGUE), |ui| {
+                            for (code, nom) in std::iter::once(("", tr!(txt::AUTO))).chain(i18n::languages()) {
+                                if ui.selectable_label(self.s.langue == code, nom).clicked() {
+                                    faire = Some(format!("{}{code}", i18n::COMMAND));
+                                }
+                            }
+                        });
                         ui.separator();
-                        ui.label(RichText::new(format!("Bilan {} · socle {}", env!("CARGO_PKG_VERSION"), socle::VERSION)).size(taille::META).color(p.muted));
+                        ui.label(RichText::new(tr!(txt::VERSIONS, app = APP, v = env!("CARGO_PKG_VERSION"), s = socle::VERSION)).size(taille::META).color(p.muted));
                     });
-                    let (ic, tip) = if p.dark { (Icon::Sun, "Thème clair") } else { (Icon::Moon, "Thème sombre") };
+                    let (ic, tip) = if p.dark { (Icon::Sun, tr!("Thème clair")) } else { (Icon::Moon, tr!("Thème sombre")) };
                     if icons::button(ui, ic, 32.0, Look::tool(&p), tip).clicked() {
                         faire = Some("theme".into());
                     }
@@ -427,7 +448,7 @@ impl App {
                         ui.set_width(w);
                         ui.add_space(12.0);
                         if !self.charge {
-                            ui.label(RichText::new("Lecture des sources…").color(p.muted));
+                            ui.label(RichText::new(tr!("Lecture des données…")).color(p.muted));
                         } else if let Some(s) = self.semaines.get(self.i).cloned() {
                             self.page(ui, &s);
                         }
@@ -450,51 +471,51 @@ impl App {
     fn page(&self, ui: &mut Ui, s: &Semaine) {
         let p = self.pal;
         if s.lundi > derniere_semaine() {
-            ui.label(RichText::new("Semaine en cours : chiffres provisoires.").size(taille::META).color(p.muted));
+            ui.label(RichText::new(tr!("Semaine en cours : chiffres provisoires.")).size(taille::META).color(p.muted));
             ui.add_space(6.0);
         }
         let c = constats(&self.semaines, self.i);
         if !c.is_empty() {
-            carte(ui, &p, "CONSTATS", |ui| {
+            carte(ui, &p, tr!("CONSTATS"), |ui| {
                 for l in c {
                     ui.label(RichText::new(format!("•  {l}")).size(taille::TEXTE).color(p.text));
                 }
             });
         }
 
-        carte(ui, &p, "SPORT", |ui| match &s.sport {
+        carte(ui, &p, tr!("SPORT"), |ui| match &s.sport {
             None => {
-                vide(ui, &p, "Pas de données pour cette semaine. Dans l'appli sport, touche « Exporter », puis dépose le fichier dans Téléchargements (ou le dossier d'export sport du menu ⋯).");
+                vide(ui, &p, tr!("Pas de données pour cette semaine. Dans l'appli sport, touche « Exporter », puis dépose le fichier dans Téléchargements (ou le dossier d'export sport du menu ⋯)."));
             }
             Some(sp) => {
-                chiffres(ui, &p, &[(sp.seances.to_string(), "séances"), (format!("{} kg", un(sp.volume_kg)), "volume (charge × reps)")]);
+                chiffres(ui, &p, &[(sp.seances.to_string(), &tr!("séance|séances", n = sp.seances)), (format!("{} kg", un(sp.volume_kg)), tr!("volume (charge × reps)"))]);
                 barres(ui, &p, &sp.par_jour, p.add);
                 ui.add_space(6.0);
                 for (nom, n, obj) in &sp.muscles {
-                    jauge(ui, &p, nom, *n, *obj);
+                    jauge(ui, &p, tr(nom), *n, *obj);
                 }
                 for (nom, a, b) in &sp.progres {
-                    ui.label(RichText::new(format!("↑ {nom} : {} → {} kg", un(*a), un(*b))).size(taille::META).color(p.add));
+                    ui.label(RichText::new(tr!("↑ {nom} : {a} → {b} kg", nom = tr(nom), a = un(*a), b = un(*b))).size(taille::META).color(p.add));
                 }
             }
         });
 
-        carte(ui, &p, "JEU", |ui| match &s.jeu {
-            None => vide(ui, &p, "Pas assez de relevés d'Ultimate pour estimer cette semaine."),
+        carte(ui, &p, tr!("JEU"), |ui| match &s.jeu {
+            None => vide(ui, &p, tr!("Pas assez de relevés d'Ultimate pour estimer cette semaine.")),
             Some(j) => {
-                chiffres(ui, &p, &[(format!("≈ {} h", un(j.minutes as f64 / 60.0)), "de jeu")]);
+                chiffres(ui, &p, &[(format!("≈ {} h", un(j.minutes as f64 / 60.0)), tr!("de jeu"))]);
                 for (nom, m) in &j.top {
                     ligne(ui, &p, nom, &format!("{} h", un(*m as f64 / 60.0)));
                 }
-                ui.label(RichText::new("Estimation : écarts entre les relevés de la bibliothèque d'Ultimate (pas des sessions exactes).").size(taille::META).color(p.muted));
+                ui.label(RichText::new(tr!("Estimation : écarts entre les relevés de la bibliothèque d'Ultimate (pas des sessions exactes).")).size(taille::META).color(p.muted));
             }
         });
 
-        carte(ui, &p, "DEV", |ui| match &s.dev {
-            None => vide(ui, &p, &format!("Git introuvable ou aucun dépôt sous {}.", self.s.racines.join(", "))),
+        carte(ui, &p, tr!("DEV"), |ui| match &s.dev {
+            None => vide(ui, &p, &tr!("Git introuvable ou aucun dépôt sous {dossiers}.", dossiers = self.s.racines.join(", "))),
             Some(d) => {
                 let actifs = d.par_jour.iter().filter(|n| **n > 0).count();
-                chiffres(ui, &p, &[(d.commits.to_string(), "commits"), (actifs.to_string(), "jours actifs")]);
+                chiffres(ui, &p, &[(d.commits.to_string(), &tr!("commit|commits", n = d.commits)), (actifs.to_string(), &tr!("jour actif|jours actifs", n = actifs))]);
                 barres(ui, &p, &d.par_jour, p.accent);
                 for (nom, n) in d.projets.iter().take(6) {
                     ligne(ui, &p, nom, &n.to_string());
@@ -503,23 +524,24 @@ impl App {
         });
 
         if let Some(m) = &s.memoire {
-            carte(ui, &p, "PRESSE-PAPIERS ET CAPTURES", |ui| {
-                chiffres(ui, &p, &[(m.copies.to_string(), "copies"), (m.captures.to_string(), "captures")]);
+            carte(ui, &p, tr!("PRESSE-PAPIERS ET CAPTURES"), |ui| {
+                chiffres(ui, &p, &[(m.copies.to_string(), &tr!("copie|copies", n = m.copies)), (m.captures.to_string(), &tr!("capture|captures", n = m.captures))]);
                 barres(ui, &p, &m.par_jour, p.live);
             });
         }
     }
 }
 
+pub const MOIS: [&str; 12] = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
+
 fn titre_semaine(l: NaiveDate) -> String {
-    const MOIS: [&str; 12] = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
     use chrono::Datelike;
     let f = l + Duration::days(6);
-    let m = |d: NaiveDate| MOIS[d.month0() as usize];
+    let m = |d: NaiveDate| tr(MOIS[d.month0() as usize]);
     if l.month() == f.month() {
-        format!("Semaine du {} au {} {}", l.day(), f.day(), m(f))
+        tr!("Semaine du {a} au {b} {mois}", a = l.day(), b = f.day(), mois = m(f))
     } else {
-        format!("Semaine du {} {} au {} {}", l.day(), m(l), f.day(), m(f))
+        tr!("Semaine du {a} {m1} au {b} {m2}", a = l.day(), m1 = m(l), b = f.day(), m2 = m(f))
     }
 }
 
@@ -559,12 +581,13 @@ fn barres(ui: &mut Ui, p: &Palette, v: &[u32; 7], c: Color32) {
     let (r, _) = ui.allocate_exact_size(vec2(7.0 * 34.0, 64.0), Sense::hover());
     let max = (*v.iter().max().unwrap_or(&0)).max(1) as f32;
     let pt = ui.painter();
+    let jours: Vec<&str> = tr!("L M M J V S D").split(' ').collect();
     for (i, n) in v.iter().enumerate() {
         let x = r.left() + i as f32 * 34.0;
         let h = 44.0 * *n as f32 / max;
         let bas = r.top() + 46.0;
         pt.rect_filled(egui::Rect::from_min_max(egui::pos2(x + 6.0, bas - h.max(2.0)), egui::pos2(x + 28.0, bas)), 3.0, if *n > 0 { c } else { p.border });
-        pt.text(egui::pos2(x + 17.0, bas + 9.0), egui::Align2::CENTER_CENTER, ["L", "M", "M", "J", "V", "S", "D"][i], FontId::proportional(taille::META), p.muted);
+        pt.text(egui::pos2(x + 17.0, bas + 9.0), egui::Align2::CENTER_CENTER, jours.get(i).copied().unwrap_or(""), FontId::proportional(taille::META), p.muted);
     }
 }
 

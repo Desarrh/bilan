@@ -1,6 +1,6 @@
 # Bilan — stack technique (document de référence)
 
-Version 0.1.0, v1 livrée vite (consigne du 24/11) : pas encore d'audit ponytail ni d'EGM.
+Version 0.2.0 (10/12) : audit ponytail fait, interface en français et en anglais.
 
 ## 1. But et direction
 - **Rôle** : chaque semaine (lundi → dimanche, heure locale), une page qui croise sport, jeu, dev et vidéos, avec des constats factuels.
@@ -12,7 +12,7 @@ Version 0.1.0, v1 livrée vite (consigne du 24/11) : pas encore d'audit ponytail
 |---|---|
 | Langage | Rust 2024, rustc 1.99.1 MSVC |
 | UI | egui 0.37 + winit 0.30 + rendu CPU (`hdrshot-egui-backend` + `softbuffer`), boucle copiée de l'explorateur |
-| Socle | v0.1.6, features `ui settings crash instance update testmode` |
+| Socle | v0.1.7, features `ui settings crash instance update testmode` |
 | Dates | `chrono` 0.4 (heure locale) |
 | Outils externes | `git` (dev), `schtasks` (tâche du lundi), `Memoire.exe` (facultatif) |
 
@@ -20,6 +20,7 @@ Version 0.1.0, v1 livrée vite (consigne du 24/11) : pas encore d'audit ponytail
 | Fichier | Rôle |
 |---|---|
 | `src/main.rs` | boucle winit, rendu, `--auto`, capture de test (`BILAN_CAPTURE`) |
+| `lang/en.txt` | table anglaise (`socle::i18n`), vérifiée par le test `anglais_complet` |
 | `src/app.rs` | réglages, chargement en thread, page (cartes, barres, jauges), Ctrl+K, F1, mise à jour |
 | `src/modele.rs` | semaine (bornes locales), structures `Sport`, `Jeu`, `Dev`, `Memoire`, `Semaine` |
 | `src/constats.rs` | phrases : tendance sur 4 semaines, croisement jeu × sport et jeu × dev par médiane |
@@ -33,7 +34,7 @@ Version 0.1.0, v1 livrée vite (consigne du 24/11) : pas encore d'audit ponytail
 Thème du socle (crème / bleu nuit), cartes arrondi 12, en-têtes 11 px `muted`, icônes vectorielles. Couleurs : sport `add`, dev `accent`, Mémoire `live`, jauge sous l'objectif `live`.
 
 ## 5. Conventions
-Réglages `%APPDATA%\Bilan\settings.json` (`auteur`, `racines`, `exclure`, `memoire_exe`, `auto`, `dernier_vu`). Ctrl+K, F1, ←/→, F5. Processus externes sans console (`CREATE_NO_WINDOW`) et avec délai.
+Réglages `%APPDATA%\Bilan\settings.json` (`langue`, `auteur`, `racines`, `exclure`, `memoire_exe`, `auto`, `dernier_vu`). Chaque texte visible passe par `tr!` ; les noms tenus dans des tableaux (mois, jours, muscles, exercices) passent par `tr` et le test les vérifie. Ctrl+K, F1, ←/→, F5. Processus externes sans console (`CREATE_NO_WINDOW`) et avec délai.
 
 ## 6. Fonctionnalités
 - 12 semaines chargées en un passage (threads), semaine terminée affichée par défaut, semaine en cours marquée « provisoire ».
@@ -54,7 +55,7 @@ Réglages `%APPDATA%\Bilan\settings.json` (`auteur`, `racines`, `exclure`, `memo
 - Jeu **approximatif** : Ultimate ne photographie qu'au rafraîchissement de sa bibliothèque (jour UTC) ; Bilan ajoute une photo à chaque lancement. Un écart entre deux photos éloignées est attribué à la semaine de la photo finale.
 - Sport : dépend d'un export manuel ; une semaine après la date du fichier reste vide.
 - Tâche planifiée jamais créée pendant les tests (§0) : non vérifiée sur la machine.
-- Pas de tests d'interface ; `cargo test` : 10 tests (sources, constats, semaine).
+- Pas de tests d'interface ; `cargo test` : 11 tests (sources, constats, semaine, anglais complet).
 
 ## 9. Pistes (à valider)
 - Ultimate : `sessions.jsonl` (sessions datées) pour un temps de jeu exact.

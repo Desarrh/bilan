@@ -12,4 +12,14 @@ Sources (all optional and read-only, a missing source is simply skipped):
 Keys: ←/→ previous/next week, F5 reload, Ctrl+K command palette, F1 help.
 An optional scheduled task (menu ⋯, off by default) opens Bilan on Monday without stealing focus.
 
+## Language
+
+The interface is available in **English** and **French**. Bilan follows the Windows display language; you can change it at any time
+from the ⋯ menu (Language) or the command palette (Ctrl+K), without restarting.
+
+## Install
+
+Download `Bilan.exe` from the [latest release](https://github.com/Desarrh/bilan/releases/latest) and run it. There is nothing to
+install, and Bilan can update itself from then on.
+
 License: GPL-3.0-or-later.

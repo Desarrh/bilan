@@ -1,8 +1,10 @@
 //! Constats factuels d'une semaine, comparée aux 4 précédentes et croisée entre sources.
 
 use crate::modele::Semaine;
+use socle::i18n::{current, tr};
+use socle::tr;
 
-const JOURS: [&str; 7] = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"];
+pub const JOURS: [&str; 7] = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"];
 
 /// `semaines` va de la plus ancienne à la plus récente ; `i` est la semaine affichée.
 pub fn constats(semaines: &[Semaine], i: usize) -> Vec<String> {
@@ -13,40 +15,43 @@ pub fn constats(semaines: &[Semaine], i: usize) -> Vec<String> {
     if let Some(sp) = &s.sport {
         let moy = moyenne(avant.iter().filter_map(|w| w.sport.as_ref().map(|x| x.seances as f64)));
         out.push(match moy {
-            Some(m) => format!("{} séance{} de sport, contre {} en moyenne les semaines d'avant.", sp.seances, pluriel(sp.seances), un(m)),
-            None => format!("{} séance{} de sport.", sp.seances, pluriel(sp.seances)),
+            Some(m) => tr!("{n} séance de sport, contre {m} en moyenne les semaines d'avant.|{n} séances de sport, contre {m} en moyenne les semaines d'avant.", n = sp.seances, m = un(m)),
+            None => tr!("{n} séance de sport.|{n} séances de sport.", n = sp.seances),
         });
-        let sous: Vec<String> = sp.muscles.iter().filter(|m| m.2 > 0 && m.1 < m.2).map(|m| format!("{} {}/{}", m.0, m.1, m.2)).collect();
+        let sous: Vec<String> = sp.muscles.iter().filter(|m| m.2 > 0 && m.1 < m.2).map(|m| format!("{} {}/{}", tr(&m.0), m.1, m.2)).collect();
         if !sous.is_empty() && sp.seances > 0 {
-            out.push(format!("Sous l'objectif de séries : {}.", sous.join(", ")));
+            out.push(tr!("Sous l'objectif de séries : {liste}.", liste = sous.join(", ")));
         }
         if !sp.progres.is_empty() {
-            let p: Vec<String> = sp.progres.iter().take(3).map(|p| format!("{} ({} → {} kg)", p.0, un(p.1), un(p.2))).collect();
-            out.push(format!("Charge en hausse : {}.", p.join(", ")));
+            let p: Vec<String> = sp.progres.iter().take(3).map(|p| format!("{} ({} → {} kg)", tr(&p.0), un(p.1), un(p.2))).collect();
+            out.push(tr!("Charge en hausse : {liste}.", liste = p.join(", ")));
         }
     }
     if let Some(j) = &s.jeu {
         let moy = moyenne(avant.iter().filter_map(|w| w.jeu.as_ref().map(|x| x.minutes as f64 / 60.0)));
         let h = j.minutes as f64 / 60.0;
         if let Some(m) = moy.filter(|m| *m > 0.5 && ((h - m) / m).abs() >= 0.25) {
-            out.push(format!("Environ {} h de jeu, {} que d'habitude ({} h).", un(h), if h > m { "plus" } else { "moins" }, un(m)));
+            let phrase = if h > m { tr("Environ {h} h de jeu, plus que d'habitude ({m} h).") } else { tr("Environ {h} h de jeu, moins que d'habitude ({m} h).") };
+            out.push(socle::i18n::fill(phrase, &[("h", &un(h)), ("m", &un(m))]));
         }
     }
     if let Some(d) = &s.dev {
         let actifs = d.par_jour.iter().filter(|n| **n > 0).count();
         if d.commits > 0 {
             let (jour, _) = d.par_jour.iter().enumerate().max_by_key(|(_, n)| **n).unwrap_or((0, &0));
-            out.push(format!("{} commit{} sur {} jour{}, surtout le {}.", d.commits, pluriel(d.commits), actifs, pluriel(actifs as u32), JOURS[jour]));
+            let commits = tr!("{n} commit|{n} commits", n = d.commits);
+            let jours = tr!("{n} jour|{n} jours", n = actifs);
+            out.push(tr!("{commits} sur {jours}, surtout le {jour}.", commits = commits, jours = jours, jour = tr(JOURS[jour])));
         }
     }
 
     // Croisements sur tout l'historique connu jusqu'à la semaine affichée.
     let passe = &semaines[..=i];
     if let Some(t) = croiser(passe, |w| w.sport.as_ref().map(|x| x.seances as f64)) {
-        out.push(format!("Les semaines à plus de {} h de jeu : {} séance(s) en moyenne, contre {} les autres.", un(t.0), un(t.1), un(t.2)));
+        out.push(tr!("Les semaines à plus de {h} h de jeu : {a} séance(s) en moyenne, contre {b} les autres.", h = un(t.0), a = un(t.1), b = un(t.2)));
     }
     if let Some(t) = croiser(passe, |w| w.dev.as_ref().map(|x| x.commits as f64)) {
-        out.push(format!("Les semaines à plus de {} h de jeu : {} commits en moyenne, contre {} les autres.", un(t.0), un(t.1), un(t.2)));
+        out.push(tr!("Les semaines à plus de {h} h de jeu : {a} commits en moyenne, contre {b} les autres.", h = un(t.0), a = un(t.1), b = un(t.2)));
     }
     out
 }
@@ -71,14 +76,10 @@ fn moyenne(v: impl Iterator<Item = f64>) -> Option<f64> {
     (n > 0).then(|| s / n as f64)
 }
 
-fn pluriel(n: u32) -> &'static str {
-    if n > 1 { "s" } else { "" }
-}
-
-/// Nombre à une décimale au plus, virgule française.
+/// Nombre à une décimale au plus, avec la virgule en français.
 pub fn un(x: f64) -> String {
     let r = (x * 10.0).round() / 10.0;
-    if r.fract() == 0.0 { format!("{r:.0}") } else { format!("{r:.1}").replace('.', ",") }
+    if r.fract() == 0.0 { format!("{r:.0}") } else { let t = format!("{r:.1}"); if current() == "fr" { t.replace('.', ",") } else { t } }
 }
 
 #[cfg(test)]
