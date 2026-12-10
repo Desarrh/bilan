@@ -1,5 +1,7 @@
 # Bilan
 
+**[⬇ Télécharger Bilan.exe / Download](https://github.com/Desarrh/bilan/releases/latest/download/Bilan.exe)**
+
 Weekly review for Windows that crosses sport, gaming, dev and (later) video data into one page, with plain factual findings
 ("3 sessions, 0 on weeks with more than 15 h of gaming"). Rust + egui, CPU rendering, single portable exe, everything stays local.
 
@@ -14,7 +16,7 @@ An optional scheduled task (menu ⋯, off by default) opens Bilan on Monday with
 
 ## Language
 
-The interface is available in **English** and **French**. Bilan follows the Windows display language; you can change it at any time
+The interface is available in **English** and **French**. Bilan follows the Windows regional format (then the display language); you can change it at any time
 from the ⋯ menu (Language) or the command palette (Ctrl+K), without restarting.
 
 ## Install

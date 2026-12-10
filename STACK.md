@@ -1,6 +1,6 @@
 # Bilan — stack technique (document de référence)
 
-Version 0.2.0 (10/12) : audit ponytail fait, interface en français et en anglais.
+Version 0.2.1 (10/12) : audit ponytail fait, interface en français et en anglais.
 
 ## 1. But et direction
 - **Rôle** : chaque semaine (lundi → dimanche, heure locale), une page qui croise sport, jeu, dev et vidéos, avec des constats factuels.
@@ -12,7 +12,7 @@ Version 0.2.0 (10/12) : audit ponytail fait, interface en français et en anglai
 |---|---|
 | Langage | Rust 2024, rustc 1.99.1 MSVC |
 | UI | egui 0.37 + winit 0.30 + rendu CPU (`hdrshot-egui-backend` + `softbuffer`), boucle copiée de l'explorateur |
-| Socle | v0.1.7, features `ui settings crash instance update testmode` |
+| Socle | v0.1.8, features `ui settings crash instance update testmode` |
 | Dates | `chrono` 0.4 (heure locale) |
 | Outils externes | `git` (dev), `schtasks` (tâche du lundi), `Memoire.exe` (facultatif) |
 

@@ -1,6 +1,6 @@
 [package]
 name = "bilan"
-version = "0.2.0"
+version = "0.2.1"
 edition = "2024"
 description = "Weekly review crossing sport, gaming, dev and videos"
 license = "GPL-3.0-or-later"
@@ -16,7 +16,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
 image = { version = "0.25.10", default-features = false, features = ["png"] }
-socle = { git = "https://github.com/Desarrh/socle", tag = "v0.1.7", default-features = false, features = ["ui", "settings", "crash", "instance", "update", "testmode"] }
+socle = { git = "https://github.com/Desarrh/socle", tag = "v0.1.8", default-features = false, features = ["ui", "settings", "crash", "instance", "update", "testmode"] }
 
 [profile.dev.package."*"]
 opt-level = 2
