@@ -57,6 +57,7 @@ Lecture des données… = Loading your week…
 Apparence = Appearance
 Apparence… = Appearance…
 Menu = Menu
+Palette de commandes (Ctrl+K) = Command palette (Ctrl+K)
 S{n} = W{n}
 {j}/{m} = {m}/{j}
 Semaine = Week

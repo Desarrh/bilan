@@ -142,8 +142,10 @@ fn tableau(ui: &Ui, app: &App, p: &Palette, side: Rect, faire: &mut Faire) {
     let cols = [side.left() + 18.0, side.left() + 150.0, side.left() + 214.0, side.right() - 18.0];
     icone(ui, pos2(cols[0] + 9.0, side.top() + 28.0), 18.0, Icon::Chart, p.accent);
     texte(ui, pos2(cols[0] + 28.0, side.top() + 28.0), Align2::LEFT_CENTER, "Bilan", fb(16.0), p.text);
-    let ck = texte(ui, pos2(cols[3], side.top() + 28.0), Align2::RIGHT_CENTER, "Ctrl+K", f(12.0), p.muted);
-    if ui.interact(ck.expand(4.0), Id::unique("ctrl-k"), Sense::click()).on_hover_text(tr!("Palette de commandes")).clicked() {
+    let ck = pos2(cols[3] - 10.0, side.top() + 28.0);
+    let rk = zone(ui, Id::unique("ctrl-k"), Rect::from_center_size(ck, vec2(28.0, 28.0)), false, p, 6.0);
+    icone(ui, ck, 15.0, Icon::Command, p.muted);
+    if rk.on_hover_text(tr!("Palette de commandes (Ctrl+K)")).clicked() {
         faire.id = Some("palette".into());
     }
     let mut y = side.top() + 68.0;

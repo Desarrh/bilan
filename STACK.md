@@ -1,6 +1,6 @@
 # Bilan — stack technique (document de référence)
 
-Version 0.3.0 (12/12) : habillage du socle v0.2.2, mise en page « Relevé » (maquette B), `--chiffres` pour le Lanceur.
+Version 0.3.1 (12/12) : habillage du socle v0.2.2, mise en page « Relevé » (maquette B) ; contrat Centre → Bilan → Lanceur v2 (`--photo`, `--chiffres`).
 
 ## 1. But et direction
 - **Rôle** : chaque semaine (lundi → dimanche, heure locale), une page qui croise sport, jeu, dev et vidéos, avec des constats factuels.
@@ -43,7 +43,7 @@ Réglages `%APPDATA%\Bilan\settings.json` (`langue`, `auteur`, `racines`, `exclu
 - `--auto` : photo du temps de jeu, puis fenêtre ouverte sans focus seulement si le bilan de la semaine écoulée n'a pas été vu.
 - Tâche planifiée quotidienne à 10 h (`StartWhenAvailable`), activable dans le menu ⋯, désactivée par défaut.
 - Mise à jour `socle::update` (Desarrh/bilan).
-- `--resume` : une ligne sur la semaine écoulée. `--chiffres` : `jeu<TAB>minutes` pour aujourd'hui (cumuls actuels d'Ultimate moins la photo de la veille ; ligne absente = inconnu ; Bilan ne mesure ni temps d'écran ni concentration). Marqueur d'exe `BilanCli = "resume chiffres"`.
+- `--resume` : une ligne sur la semaine écoulée. `--chiffres` (≈ 100 ms) : `ecran<TAB>minutes` (aujourd'hui, `%APPDATA%\Centre\presence.tsv` écrit par le Centre), `jeu<TAB>minutes` (aujourd'hui : cumuls actuels d'Ultimate moins la photo de la veille), `commits<TAB>n` (semaine en cours, cache `chiffres-commits.json` rafraîchi en arrière-plan par `--commits` s'il a plus de 10 min) ; ligne absente = inconnu. `--photo` : photo du temps de jeu du jour, lancée une fois par jour par le Centre. Marqueur d'exe `BilanCli = "resume chiffres photo commits"`.
 
 ## 7. Mesures (12/12, mode test invisible, APPDATA redirigé, médiane de 3)
 | Mesure | 0.2.1 | 0.3.0 |
@@ -52,13 +52,13 @@ Réglages `%APPDATA%\Bilan\settings.json` (`langue`, `auteur`, `racines`, `exclu
 | CPU au repos (15 s, fenêtre ouverte) | 14 s (boucle d'images du mode test, corrigée) | 0 ms |
 | RAM privée après chargement | 20,0 Mo | 24,4 Mo (fond d'image et verre) |
 | Exe release | 5,7 Mo | 8,0 Mo (feature `habillage` : décodeurs d'images) |
-| `--chiffres` (lancement compris) | — | ≈ 180 ms |
+| `--chiffres` (lancement compris) | — | ≈ 100 ms |
 
 ## 8. Limites connues
 - Jeu **approximatif** : Ultimate ne photographie qu'au rafraîchissement de sa bibliothèque (jour UTC) ; Bilan ajoute une photo à chaque lancement. Un écart entre deux photos éloignées est attribué à la semaine de la photo finale.
 - Sport : dépend d'un export manuel ; une semaine après la date du fichier reste vide.
 - Tâche planifiée jamais créée pendant les tests (§0) : non vérifiée sur la machine.
-- Pas de tests d'interface ; `cargo test` : 14 tests (sources, constats, semaine, échelles, ancien thème, `--chiffres`, anglais complet).
+- Pas de tests d'interface ; `cargo test` : 15 tests (sources, constats, semaine, échelles, ancien thème, présence et jeu du jour, anglais complet).
 
 ## 9. Pistes (à valider)
 - Ultimate : `sessions.jsonl` (sessions datées) pour un temps de jeu exact.

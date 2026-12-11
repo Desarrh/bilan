@@ -131,7 +131,8 @@ pub fn charger(s: &Settings) -> (Vec<Semaine>, Infos) {
         (d.join().unwrap_or_default(), j.join().unwrap_or_default(), sp.join().unwrap_or_default(), m.join().unwrap_or_default())
     });
     // Prépare `--resume` : la semaine écoulée est l'avant-dernière.
-    ecrire_cache_dev(lundis[SEMAINES - 2], d.get(SEMAINES - 2).cloned().flatten());
+    ecrire_cache(&cache_dev(), lundis[SEMAINES - 2], d.get(SEMAINES - 2).cloned().flatten());
+    ecrire_cache(&cache_semaine(), lundis[SEMAINES - 1], d.get(SEMAINES - 1).cloned().flatten());
     let infos = Infos { depots, jeu: ult.is_dir(), sport: fsport.as_deref().and_then(nom_fichier), memoire: mexe.as_deref().and_then(nom_fichier) };
     let v = lundis
         .iter()
@@ -156,11 +157,11 @@ pub fn resume(s: &Settings) -> String {
     let r = git::Reglages { racines: &s.racines, auteur: &s.auteur, exclure: &s.exclure };
     let (d, j, sp) = std::thread::scope(|t| {
         // git est la seule source lente : une semaine terminée ne bouge plus, son total est mis en cache.
-        let d = t.spawn(|| match lire_cache_dev(lundis[0]) {
+        let d = t.spawn(|| match lire_cache(&cache_dev(), lundis[0]) {
             Some(c) => vec![Some(c)],
             None => {
                 let d = git::charger(&lundis, &r).0;
-                ecrire_cache_dev(lundis[0], d.first().cloned().flatten());
+                ecrire_cache(&cache_dev(), lundis[0], d.first().cloned().flatten());
                 d
             }
         });
@@ -181,15 +182,55 @@ pub fn resume(s: &Settings) -> String {
     if parts.is_empty() { tr!("Semaine : aucune donnée").into() } else { tr!("Semaine : {liste}", liste = parts.join(", ")) }
 }
 
-/// `Bilan.exe --chiffres` (contrat avec le Lanceur) : lignes `clé<TAB>minutes` pour aujourd'hui,
-/// clés `ecran`, `concentre`, `jeu` ; une ligne absente = inconnu. Bilan ne mesure ni le temps
-/// d'écran ni la concentration : seule la ligne `jeu` peut sortir. Lecture seule, sans git.
+/// `Bilan.exe --chiffres` (contrat Centre → Bilan → Lanceur, v2) : lignes `clé<TAB>valeur`,
+/// `ecran` (minutes de présence d'aujourd'hui, écrites par le Centre), `jeu` (minutes
+/// d'aujourd'hui), `commits` (semaine en cours) ; une ligne absente = inconnu. Lecture seule.
 pub fn chiffres() -> String {
     let jour = Local::now().date_naive();
-    match jeu::du_jour(&jeu::dossier_ultimate(), &photos_jeu(), jour) {
-        Some(m) => format!("jeu\t{m}\n"),
-        None => String::new(),
+    let base = std::env::var_os("APPDATA").map(PathBuf::from).unwrap_or_default();
+    let mut out = String::new();
+    if let Some(m) = presence(&std::fs::read_to_string(base.join("Centre").join("presence.tsv")).unwrap_or_default(), jour) {
+        out.push_str(&format!("ecran\t{m}\n"));
     }
+    if let Some(m) = jeu::du_jour(&jeu::dossier_ultimate(), &photos_jeu(), jour) {
+        out.push_str(&format!("jeu\t{m}\n"));
+    }
+    // git est trop lent pour 300 ms : le total de la semaine vient d'un cache, rafraîchi en
+    // arrière-plan (`--commits`, sans fenêtre, priorité basse) s'il a plus de 10 minutes.
+    let lundi = lundi_de(jour);
+    if let Some(d) = lire_cache(&cache_semaine(), lundi) {
+        out.push_str(&format!("commits\t{}\n", d.commits));
+    }
+    let vieux = std::fs::metadata(cache_semaine()).and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_none_or(|a| a.as_secs() > 600);
+    if vieux {
+        if let Ok(exe) = std::env::current_exe() {
+            use std::os::windows::process::CommandExt;
+            const SANS_FENETRE_PRIORITE_BASSE: u32 = 0x0800_0000 | 0x0000_4000;
+            let _ = std::process::Command::new(exe).arg("--commits").creation_flags(SANS_FENETRE_PRIORITE_BASSE).spawn();
+        }
+    }
+    out
+}
+
+/// `Bilan.exe --commits` : recompte les commits de la semaine en cours pour `--chiffres`.
+pub fn compter_commits(s: &Settings) {
+    let lundi = lundi_de(Local::now().date_naive());
+    let r = git::Reglages { racines: &s.racines, auteur: &s.auteur, exclure: &s.exclure };
+    ecrire_cache(&cache_semaine(), lundi, git::charger(&[lundi], &r).0.into_iter().next().flatten());
+}
+
+/// Minutes du jour dans presence.tsv du Centre (`AAAA-MM-JJ<TAB>minutes` par ligne).
+fn presence(tsv: &str, jour: NaiveDate) -> Option<u32> {
+    let j = jour.to_string();
+    tsv.lines().rev().find_map(|l| {
+        let (d, m) = l.trim().split_once('\t')?;
+        (d == j).then(|| m.trim().parse().ok()).flatten()
+    })
+}
+
+/// `Bilan.exe --photo` : photo du temps de jeu du jour (lancé par le Centre), en silence.
+pub fn photo() {
+    jeu::photographier(&jeu::dossier_ultimate(), &photos_jeu(), Local::now().date_naive());
 }
 
 #[derive(Serialize, Deserialize)]
@@ -198,22 +239,27 @@ struct CacheDev {
     commits: u32,
 }
 
+/// Commits de la semaine écoulée (`--resume`).
 fn cache_dev() -> PathBuf {
     socle::paths::config_dir(dossier()).join("resume-dev.json")
 }
 
-fn lire_cache_dev(lundi: NaiveDate) -> Option<crate::modele::Dev> {
-    let c: CacheDev = serde_json::from_slice(&std::fs::read(cache_dev()).ok()?).ok()?;
+/// Commits de la semaine en cours (`--chiffres`).
+fn cache_semaine() -> PathBuf {
+    socle::paths::config_dir(dossier()).join("chiffres-commits.json")
+}
+
+fn lire_cache(f: &std::path::Path, lundi: NaiveDate) -> Option<crate::modele::Dev> {
+    let c: CacheDev = serde_json::from_slice(&std::fs::read(f).ok()?).ok()?;
     (c.lundi == lundi.to_string()).then(|| crate::modele::Dev { commits: c.commits, ..Default::default() })
 }
 
-fn ecrire_cache_dev(lundi: NaiveDate, d: Option<crate::modele::Dev>) {
+fn ecrire_cache(f: &std::path::Path, lundi: NaiveDate, d: Option<crate::modele::Dev>) {
     // Pas de cache d'un échec (git absent un instant) : il resterait faux toute la semaine.
     let Some(d) = d else { return };
     let c = CacheDev { lundi: lundi.to_string(), commits: d.commits };
     if let Ok(b) = serde_json::to_vec(&c) {
-        let _ = std::fs::create_dir_all(socle::paths::config_dir(dossier()));
-        let _ = std::fs::write(cache_dev(), b);
+        let _ = socle::paths::write_atomic(f, &b);
     }
 }
 
@@ -544,6 +590,14 @@ pub fn dates_semaine(l: NaiveDate) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn presence_du_jour() {
+        let j = NaiveDate::from_ymd_opt(2026, 12, 11).unwrap();
+        assert_eq!(presence("2026-12-10\t300\n2026-12-11\t312\n", j), Some(312));
+        assert_eq!(presence("2026-12-10\t300\n", j), None);
+        assert_eq!(presence("", j), None);
+    }
 
     #[test]
     fn ancien_theme_converti() {

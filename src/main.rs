@@ -274,10 +274,19 @@ mod tests {
 fn main() {
     T0.get_or_init(Instant::now);
     // Résumé texte pour le Lanceur : avant l'instance unique, aucune fenêtre ouverte ni ramenée.
-    // Chiffres du jour pour le Lanceur (`jeu<TAB>minutes`), même principe.
+    // Chiffres du jour pour le Lanceur (`ecran`, `jeu`, `commits`), même principe.
     if std::env::args().any(|a| a == "--chiffres") {
         use std::io::Write;
         let _ = write!(std::io::stdout(), "{}", app::chiffres());
+        return;
+    }
+    // Photo du temps de jeu du jour, lancée par le Centre : rien d'affiché.
+    if std::env::args().any(|a| a == "--commits") {
+        app::compter_commits(&app::Settings::load());
+        return;
+    }
+    if std::env::args().any(|a| a == "--photo") {
+        app::photo();
         return;
     }
     if std::env::args().any(|a| a == "--resume") {
