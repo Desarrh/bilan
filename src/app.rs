@@ -534,10 +534,15 @@ impl App {
         }
 
         self.toasts.ui(ui, &p);
-        if let Some(id) = self.palette.show(&ctx, &p, &cmds) {
+        // Ctrl+K et F1 : fond opaque quand le verre est invisible (sinon le relevé se lit à travers)
+        let mut dessus = p;
+        if self.hab.verre_invisible() {
+            dessus.surface = self.hab.palette_base().surface;
+        }
+        if let Some(id) = self.palette.show(&ctx, &dessus, &cmds) {
             faire.id = Some(id);
         }
-        socle::ui::help_window(&ctx, &p, &mut self.aide, &cmds);
+        socle::ui::help_window(&ctx, &dessus, &mut self.aide, &cmds);
         if let Some(id) = faire.id {
             self.lancer(&id);
         }
