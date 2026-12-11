@@ -1,6 +1,6 @@
 # Bilan — stack technique (document de référence)
 
-Version 0.3.3 (12/12) : habillage du socle v0.2.3 (flou du verre réglable, verre invisible avec texte détouré ; Ctrl+K et F1 opaques dans ce cas), mise en page « Relevé » (maquette B) ; contrat Centre → Bilan → Lanceur v2 (`--photo`, `--chiffres`).
+Version 0.3.4 (12/12) : habillage du socle v0.2.4 (flou du verre réglable, verre invisible avec texte détouré, fenêtres posées par-dessus toujours opaques), mise en page « Relevé » (maquette B) ; contrat Centre → Bilan → Lanceur v2 (`--photo`, `--chiffres`).
 
 ## 1. But et direction
 - **Rôle** : chaque semaine (lundi → dimanche, heure locale), une page qui croise sport, jeu, dev et vidéos, avec des constats factuels.
@@ -19,7 +19,7 @@ Version 0.3.3 (12/12) : habillage du socle v0.2.3 (flou du verre réglable, verr
 ## 3. Architecture
 | Fichier | Rôle |
 |---|---|
-| `src/main.rs` | boucle winit, `hab.composer` puis rendu, `--auto`, `--resume`, `--chiffres`, capture de test (`BILAN_CAPTURE`, `BILAN_TAILLE`) |
+| `src/main.rs` | boucle winit, `hab.composer` puis rendu, `--auto`, `--resume`, `--chiffres`, capture de test (`BILAN_CAPTURE`, `BILAN_TAILLE`, `BILAN_PALETTE`) |
 | `lang/en.txt` | table anglaise (`socle::i18n`), vérifiée par le test `anglais_complet` |
 | `src/app.rs` | réglages (dont `apparence`), chargement en thread, commandes Ctrl+K, menu ⋯, fenêtre Apparence, F1, mise à jour |
 | `src/releve.rs` | la page « Relevé » : tableau des semaines, 3 séries sur un axe commun, nuage jeu × sport, constats ; détail d'une semaine au survol des barres |

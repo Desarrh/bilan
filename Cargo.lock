@@ -133,7 +133,7 @@ checksum = "f2032f911046de80f0a198e0901378627c33f59ea0ac00e363d481118bd70a53"
 
 [[package]]
 name = "bilan"
-version = "0.3.3"
+version = "0.3.4"
 dependencies = [
  "bytemuck",
  "chrono",
@@ -2237,8 +2237,8 @@ dependencies = [
 
 [[package]]
 name = "socle"
-version = "0.2.3"
-source = "git+https://github.com/Desarrh/socle?tag=v0.2.3#05d390ed3699794ca22ce2c8aff12fb312dea44f"
+version = "0.2.4"
+source = "git+https://github.com/Desarrh/socle?tag=v0.2.4#2e65506802a92d4e711c2bde55f08ee401566aa6"
 dependencies = [
  "egui",
  "image",

@@ -335,6 +335,10 @@ impl App {
                 c.request_repaint();
             });
         }
+        // essais : `BILAN_PALETTE=1` (mode test) ouvre la palette Ctrl+K pour la capture
+        if socle::testmode::enabled() && std::env::var_os("BILAN_PALETTE").is_some() {
+            app.palette.open();
+        }
         app
     }
 
@@ -534,15 +538,10 @@ impl App {
         }
 
         self.toasts.ui(ui, &p);
-        // Ctrl+K et F1 : fond opaque quand le verre est invisible (sinon le relevé se lit à travers)
-        let mut dessus = p;
-        if self.hab.verre_invisible() {
-            dessus.surface = self.hab.palette_base().surface;
-        }
-        if let Some(id) = self.palette.show(&ctx, &dessus, &cmds) {
+        if let Some(id) = self.palette.show(&ctx, &p, &cmds) {
             faire.id = Some(id);
         }
-        socle::ui::help_window(&ctx, &dessus, &mut self.aide, &cmds);
+        socle::ui::help_window(&ctx, &p, &mut self.aide, &cmds);
         if let Some(id) = faire.id {
             self.lancer(&id);
         }
