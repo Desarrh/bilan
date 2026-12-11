@@ -14,12 +14,12 @@ pub struct Reglages<'a> {
 }
 
 /// Une entrée par lundi (même ordre). None partout si git est absent ou aucun dépôt trouvé ;
-/// sinon Some(Dev) pour chaque semaine (0 commit = Some avec zéros).
-pub fn charger(lundis: &[NaiveDate], r: &Reglages) -> Vec<Option<Dev>> {
-    let Some(&premier) = lundis.iter().min() else { return Vec::new() };
+/// sinon Some(Dev) pour chaque semaine (0 commit = Some avec zéros). Rend aussi le nombre de dépôts lus.
+pub fn charger(lundis: &[NaiveDate], r: &Reglages) -> (Vec<Option<Dev>>, usize) {
+    let Some(&premier) = lundis.iter().min() else { return (Vec::new(), 0) };
     let depots: Vec<PathBuf> = r.racines.iter().flat_map(|x| depots(Path::new(x), r.exclure)).collect();
     if depots.is_empty() {
-        return vec![None; lundis.len()];
+        return (vec![None; lundis.len()], 0);
     }
     let depuis = minuit(premier);
     let resultats: Vec<Option<Vec<(String, i64)>>> = std::thread::scope(|s| {
@@ -28,10 +28,11 @@ pub fn charger(lundis: &[NaiveDate], r: &Reglages) -> Vec<Option<Dev>> {
     });
     // Aucun `git log` n'a répondu : git absent (ou tous les dépôts illisibles).
     if resultats.iter().all(Option::is_none) {
-        return vec![None; lundis.len()];
+        return (vec![None; lundis.len()], 0);
     }
+    let lus = resultats.iter().filter(|r| r.is_some()).count();
     let commits: Vec<(String, i64)> = resultats.into_iter().flatten().flatten().collect();
-    regrouper(lundis, &commits).into_iter().map(Some).collect()
+    (regrouper(lundis, &commits).into_iter().map(Some).collect(), lus)
 }
 
 /// Horodatages des commits d'un dépôt depuis `depuis`, étiquetés du nom du dépôt.

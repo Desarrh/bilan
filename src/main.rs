@@ -2,7 +2,9 @@
 
 mod app;
 mod constats;
+mod demo;
 mod modele;
+mod releve;
 mod sources;
 mod tache;
 
@@ -59,7 +61,8 @@ impl Runner {
             return;
         }
         let Ok(mut buf) = gfx.surface.buffer_mut() else { return };
-        buf.fill(app.pal.clear_u32());
+        // Fond d'image et verre (ou couleur unie), puis egui par-dessus.
+        app.hab.composer(&self.ctx, &mut buf, w.get() as usize, h.get() as usize);
         {
             let px: &mut [[u8; 4]] = bytemuck::cast_slice_mut(&mut buf[..]);
             let mut target = BufferMutRef::new(px, w.get() as usize, h.get() as usize);
@@ -73,10 +76,14 @@ impl Runner {
                 eprintln!("1re image : {} ms", T0.get().map_or(0, |t| t.elapsed().as_millis()));
             }
         }
-        // Mode test : `BILAN_CAPTURE=fichier.png` capture la fenêtre invisible une fois chargée, puis quitte.
-        if socle::testmode::enabled() && app.pret() {
-            self.images += 1;
-            if let (Some(f), true) = (std::env::var_os("BILAN_CAPTURE"), self.images > 3) {
+        // Mode test : `BILAN_CAPTURE=fichier.png` capture la fenêtre invisible une fois les données et
+        // le fond prêts, puis quitte. Sans capture, rien ne redemande d'image (mesure du repos).
+        if let Some(f) = std::env::var_os("BILAN_CAPTURE").filter(|_| socle::testmode::enabled() && app.pret()) {
+            let fond = app.hab.fond_actif().source.est_uni() || app.hab.calques().is_some() || app.hab.erreur().is_some();
+            if fond {
+                self.images += 1;
+            }
+            if self.images > 3 {
                 capturer(&gfx.window, std::path::Path::new(&f));
                 app.quitter = true;
             } else {
@@ -106,13 +113,22 @@ impl ApplicationHandler<Instant> for Runner {
         if self.gfx.is_some() {
             return;
         }
-        let (w, h) = self.settings.as_ref().and_then(|s| s.window).unwrap_or((860.0, 900.0));
+        // Taille de la maquette (1280 × 800 points) ; une taille gardée d'avant le relevé (860 × 900) est trop étroite.
+        let (w, h) = self.settings.as_ref().and_then(|s| s.window).filter(|s| s.0 >= MIN.0).unwrap_or((1280.0, 800.0));
         let mut attrs = Window::default_attributes()
             .with_title("Bilan")
-            .with_inner_size(LogicalSize::new(w.max(520.0), h.max(400.0)))
-            .with_min_inner_size(LogicalSize::new(520.0, 400.0))
+            .with_inner_size(LogicalSize::new(w, h.max(MIN.1)))
+            .with_min_inner_size(LogicalSize::new(MIN.0, MIN.1))
             .with_window_icon(window_icon());
         let test = socle::testmode::enabled();
+        // Mode test : `BILAN_TAILLE=1600x1000` = pixels exacts, sans cadre, à l'échelle 1,25 des maquettes.
+        let taille = std::env::var("BILAN_TAILLE").ok().filter(|_| test).and_then(|t| {
+            let (a, b) = t.split_once('x')?;
+            Some((a.parse::<u32>().ok()?, b.parse::<u32>().ok()?))
+        });
+        if let Some((tw, th)) = taille {
+            attrs = attrs.with_inner_size(winit::dpi::PhysicalSize::new(tw, th)).with_decorations(false);
+        }
         if test {
             attrs = attrs.with_visible(false).with_active(false);
         } else if self.discret {
@@ -123,6 +139,9 @@ impl ApplicationHandler<Instant> for Runner {
             return;
         };
         let window = Rc::new(window);
+        if taille.is_some() {
+            self.ctx.set_zoom_factor(1.25 / window.scale_factor() as f32);
+        }
         #[cfg(windows)]
         if test {
             use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
@@ -220,6 +239,9 @@ fn capturer(window: &Window, f: &std::path::Path) {
     }
 }
 
+/// Taille minimale (points) : le relevé de 12 semaines reste lisible.
+const MIN: (f32, f32) = (960.0, 640.0);
+
 static T0: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
 
 fn window_icon() -> Option<winit::window::Icon> {
@@ -252,6 +274,12 @@ mod tests {
 fn main() {
     T0.get_or_init(Instant::now);
     // Résumé texte pour le Lanceur : avant l'instance unique, aucune fenêtre ouverte ni ramenée.
+    // Chiffres du jour pour le Lanceur (`jeu<TAB>minutes`), même principe.
+    if std::env::args().any(|a| a == "--chiffres") {
+        use std::io::Write;
+        let _ = write!(std::io::stdout(), "{}", app::chiffres());
+        return;
+    }
     if std::env::args().any(|a| a == "--resume") {
         use std::io::Write;
         let s = app::Settings::load();
@@ -283,7 +311,7 @@ fn main() {
     // Déjà ouvert : l'instance existante suffit (on ne lui vole pas le focus).
     let mut instance = None;
     let args: Vec<String> = if discret { vec!["--auto".into()] } else { vec![] };
-    match socle::instance::start(app::APP, &args) {
+    match socle::instance::start(app::dossier(), &args) {
         socle::instance::Start::Forwarded if !after_update => return,
         socle::instance::Start::Primary(i) => instance = Some(i),
         _ => {}

@@ -72,6 +72,14 @@ pub fn photographier(dossier_ultimate: &Path, photos: &Path, aujourdhui: NaiveDa
 
 /// Une entrée par lundi. None si pas assez de photos pour estimer la semaine.
 pub fn charger(lundis: &[NaiveDate], dossier_ultimate: &Path, photos: &Path) -> Vec<Option<Jeu>> {
+    let tout = toutes_photos(dossier_ultimate, photos);
+    let noms: HashMap<String, String> =
+        lire_bibliotheque(dossier_ultimate).into_iter().map(|g| (g.id, g.name)).collect();
+    lundis.iter().map(|&l| semaine(l, &tout, &noms)).collect()
+}
+
+/// Photos d'Ultimate (`history.json`) et les nôtres, fusionnées (le plus grand cumul gagne).
+fn toutes_photos(dossier_ultimate: &Path, photos: &Path) -> Photos {
     let mut tout = lire_photos(&dossier_ultimate.join("history.json"));
     for (j, m) in lire_photos(photos) {
         let e = tout.entry(j).or_default();
@@ -80,9 +88,28 @@ pub fn charger(lundis: &[NaiveDate], dossier_ultimate: &Path, photos: &Path) -> 
             *c = (*c).max(v);
         }
     }
-    let noms: HashMap<String, String> =
-        lire_bibliotheque(dossier_ultimate).into_iter().map(|g| (g.id, g.name)).collect();
-    lundis.iter().map(|&l| semaine(l, &tout, &noms)).collect()
+    tout
+}
+
+/// Minutes de jeu de `jour` (pour `--chiffres`) : cumuls actuels de library.json moins la photo
+/// de la veille. Lecture seule. `None` sans photo de la veille (l'écart couvrirait plusieurs jours).
+pub fn du_jour(dossier_ultimate: &Path, photos: &Path, jour: NaiveDate) -> Option<u32> {
+    let actuel: HashMap<String, u32> = lire_bibliotheque(dossier_ultimate).into_iter().filter(|g| !g.id.is_empty()).map(|g| (g.id, g.playtime_min)).collect();
+    if actuel.is_empty() {
+        return None;
+    }
+    let tout = toutes_photos(dossier_ultimate, photos);
+    let (jb, base) = tout.range(..jour).next_back()?;
+    if *jb != jour - Duration::days(1) {
+        return None;
+    }
+    // Comme pour une semaine : un jeu ajouté avec un vieux cumul ne compte pas.
+    let possible = 2 * 24 * 60;
+    Some(actuel.iter().map(|(id, &f)| match base.get(id) {
+        Some(&b) => f.saturating_sub(b),
+        None if f <= possible => f,
+        None => 0,
+    }).sum())
 }
 
 /// Estimation d'une semaine [lundi, dimanche] à partir des cumuls photographiés.
@@ -141,6 +168,20 @@ mod tests {
         assert_eq!(semaine(d(16), &ph(&[(18, &[("a", 1)])]), &noms), None);
         assert_eq!(semaine(d(16), &ph(&[(10, &[("a", 1)])]), &noms), None);
         assert_eq!(semaine(d(16), &ph(&[]), &noms), None);
+    }
+
+    #[test]
+    fn minutes_du_jour() {
+        let t = std::env::temp_dir().join(format!("bilan_jour_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&t);
+        std::fs::create_dir_all(&t).unwrap();
+        std::fs::write(t.join("library.json"), r#"[{"id":"a","playtimeMin":130},{"id":"neuf","playtimeMin":20},{"id":"vieux","playtimeMin":90000}]"#).unwrap();
+        let f = t.join("photos.json");
+        std::fs::write(&f, r#"{"2026-11-19":{"a":100}}"#).unwrap();
+        assert_eq!(du_jour(&t, &f, d(20)), Some(30 + 20));
+        // Dernière photo trop ancienne : inconnu.
+        assert_eq!(du_jour(&t, &f, d(22)), None);
+        let _ = std::fs::remove_dir_all(&t);
     }
 
     #[test]

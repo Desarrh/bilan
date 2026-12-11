@@ -1,14 +1,15 @@
-//! État de la fenêtre, chargement en arrière-plan et dessin de la page de bilan.
+//! État de la fenêtre, chargement en arrière-plan, commandes et menu. Le dessin de la page
+//! (maquette « Relevé ») est dans `releve.rs`.
 
-use crate::constats::{constats, un};
+use crate::constats::un;
 use crate::modele::{Semaine, lundi_de};
 use crate::sources::{git, jeu, memoire, sport};
 use chrono::{Duration, Local, NaiveDate};
-use egui::{Align, Color32, CornerRadius, FontId, Frame, Layout, Margin, RichText, Sense, Ui, vec2};
+use egui::{RichText, Ui};
 use serde::{Deserialize, Serialize};
-use socle::icons::{self, Icon, Look};
-use socle::i18n::{self, tr, txt};
-use socle::theme::{self, Palette, taille};
+use socle::i18n::{self, txt};
+use socle::icons::Icon;
+use socle::theme::{self, Apparence, Habillage, ModeAccent, ModeTheme, Retour, identite};
 use socle::tr;
 use socle::ui::{Command, Toasts};
 use std::path::PathBuf;
@@ -24,9 +25,17 @@ pub static UPDATER: socle::update::Updater = socle::update::Updater {
     exe_name: None,
 };
 
+/// Dossier des réglages et des fichiers de Bilan : `BilanTest` en mode test (règle n° 0 :
+/// jamais les vrais réglages ni les vraies photos de jeu pendant les tests).
+pub fn dossier() -> &'static str {
+    if socle::testmode::enabled() { "BilanTest" } else { APP }
+}
+
 #[derive(Serialize, Deserialize, Clone)]
 #[serde(default)]
 pub struct Settings {
+    /// Ancien thème (≤ 0.2.1), converti une fois en `apparence.theme`.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub dark: Option<bool>,
     /// "fr", "en", ou "" = la langue de Windows.
     pub langue: String,
@@ -40,6 +49,8 @@ pub struct Settings {
     pub dernier_vu: Option<String>,
     pub window: Option<(f32, f32)>,
     pub last_update_check: u64,
+    /// Fond d'image, verre, accent, thème (socle v0.2).
+    pub apparence: Apparence,
 }
 
 impl Default for Settings {
@@ -55,14 +66,36 @@ impl Default for Settings {
             dernier_vu: None,
             window: None,
             last_update_check: 0,
+            // Le vert de Bilan plutôt qu'une couleur tirée de l'image : les barres de la semaine affichée le portent.
+            apparence: Apparence { accent: ModeAccent::Appli, ..Apparence::default() },
         }
     }
 }
 
 impl Settings {
     pub fn load() -> Self {
-        socle::settings::load(APP)
+        socle::settings::load(dossier())
     }
+
+    /// Ancien thème converti une fois ; vrai s'il faut enregistrer.
+    fn convertir_theme(&mut self) -> bool {
+        let Some(d) = self.dark.take() else { return false };
+        self.apparence.theme.get_or_insert(if d { ModeTheme::Sombre } else { ModeTheme::Clair });
+        true
+    }
+}
+
+/// Ce que l'on sait des sources lues (colonne « Sources » et en-tête).
+#[derive(Clone, Default)]
+pub struct Infos {
+    /// Dépôts git lus.
+    pub depots: usize,
+    /// Dossier d'Ultimate présent.
+    pub jeu: bool,
+    /// Nom de l'export sport lu.
+    pub sport: Option<String>,
+    /// Nom de l'exe de Mémoire appelé.
+    pub memoire: Option<String>,
 }
 
 /// Lundi de la dernière semaine terminée.
@@ -71,19 +104,26 @@ pub fn derniere_semaine() -> NaiveDate {
 }
 
 pub fn photos_jeu() -> PathBuf {
-    socle::paths::config_dir(APP).join("jeu-photos.json")
+    socle::paths::config_dir(dossier()).join("jeu-photos.json")
+}
+
+fn nom_fichier(p: &std::path::Path) -> Option<String> {
+    p.file_name().map(|n| n.to_string_lossy().into_owned())
 }
 
 /// Rassemble toutes les sources (appelé hors du fil de l'interface).
-pub fn charger(s: &Settings) -> Vec<Semaine> {
+pub fn charger(s: &Settings) -> (Vec<Semaine>, Infos) {
     let courant = lundi_de(Local::now().date_naive());
     let lundis: Vec<NaiveDate> = (0..SEMAINES).rev().map(|k| courant - Duration::days(7 * k as i64)).collect();
+    if socle::testmode::enabled() {
+        return crate::demo::semaines(&lundis);
+    }
     let ult = jeu::dossier_ultimate();
     jeu::photographier(&ult, &photos_jeu(), Local::now().date_naive());
     let mexe = memoire::trouver(s.memoire_exe.as_deref());
     let fsport = sport::trouver(&sport::dossiers());
     let r = git::Reglages { racines: &s.racines, auteur: &s.auteur, exclure: &s.exclure };
-    let (d, j, sp, m) = std::thread::scope(|t| {
+    let ((d, depots), j, sp, m) = std::thread::scope(|t| {
         let d = t.spawn(|| git::charger(&lundis, &r));
         let j = t.spawn(|| jeu::charger(&lundis, &ult, &photos_jeu()));
         let sp = t.spawn(|| sport::charger(&lundis, fsport.as_deref()));
@@ -92,7 +132,8 @@ pub fn charger(s: &Settings) -> Vec<Semaine> {
     });
     // Prépare `--resume` : la semaine écoulée est l'avant-dernière.
     ecrire_cache_dev(lundis[SEMAINES - 2], d.get(SEMAINES - 2).cloned().flatten());
-    lundis
+    let infos = Infos { depots, jeu: ult.is_dir(), sport: fsport.as_deref().and_then(nom_fichier), memoire: mexe.as_deref().and_then(nom_fichier) };
+    let v = lundis
         .iter()
         .enumerate()
         .map(|(i, l)| Semaine {
@@ -102,7 +143,8 @@ pub fn charger(s: &Settings) -> Vec<Semaine> {
             sport: sp.get(i).cloned().flatten(),
             memoire: m.get(i).cloned().flatten(),
         })
-        .collect()
+        .collect();
+    (v, infos)
 }
 
 /// `Bilan.exe --resume` : une ligne sur la semaine écoulée, sans fenêtre (pour le Lanceur).
@@ -117,7 +159,7 @@ pub fn resume(s: &Settings) -> String {
         let d = t.spawn(|| match lire_cache_dev(lundis[0]) {
             Some(c) => vec![Some(c)],
             None => {
-                let d = git::charger(&lundis, &r);
+                let d = git::charger(&lundis, &r).0;
                 ecrire_cache_dev(lundis[0], d.first().cloned().flatten());
                 d
             }
@@ -139,6 +181,17 @@ pub fn resume(s: &Settings) -> String {
     if parts.is_empty() { tr!("Semaine : aucune donnée").into() } else { tr!("Semaine : {liste}", liste = parts.join(", ")) }
 }
 
+/// `Bilan.exe --chiffres` (contrat avec le Lanceur) : lignes `clé<TAB>minutes` pour aujourd'hui,
+/// clés `ecran`, `concentre`, `jeu` ; une ligne absente = inconnu. Bilan ne mesure ni le temps
+/// d'écran ni la concentration : seule la ligne `jeu` peut sortir. Lecture seule, sans git.
+pub fn chiffres() -> String {
+    let jour = Local::now().date_naive();
+    match jeu::du_jour(&jeu::dossier_ultimate(), &photos_jeu(), jour) {
+        Some(m) => format!("jeu\t{m}\n"),
+        None => String::new(),
+    }
+}
+
 #[derive(Serialize, Deserialize)]
 struct CacheDev {
     lundi: String,
@@ -146,7 +199,7 @@ struct CacheDev {
 }
 
 fn cache_dev() -> PathBuf {
-    socle::paths::config_dir(APP).join("resume-dev.json")
+    socle::paths::config_dir(dossier()).join("resume-dev.json")
 }
 
 fn lire_cache_dev(lundi: NaiveDate) -> Option<crate::modele::Dev> {
@@ -159,13 +212,13 @@ fn ecrire_cache_dev(lundi: NaiveDate, d: Option<crate::modele::Dev>) {
     let Some(d) = d else { return };
     let c = CacheDev { lundi: lundi.to_string(), commits: d.commits };
     if let Ok(b) = serde_json::to_vec(&c) {
-        let _ = std::fs::create_dir_all(socle::paths::config_dir(APP));
+        let _ = std::fs::create_dir_all(socle::paths::config_dir(dossier()));
         let _ = std::fs::write(cache_dev(), b);
     }
 }
 
 enum Msg {
-    Charge(Vec<Semaine>, u128),
+    Charge(Vec<Semaine>, Infos, u128),
     Maj(Option<socle::update::Release>),
     Installe(Result<(), String>),
 }
@@ -173,46 +226,56 @@ enum Msg {
 pub struct App {
     pub ctx: egui::Context,
     pub s: Settings,
-    pub pal: Palette,
+    /// Fond, verre, accent et thème ; `composer` remplit le tampon avant le rendu d'egui.
+    pub hab: Habillage,
     saver: socle::settings::Saver,
-    semaines: Vec<Semaine>,
+    pub semaines: Vec<Semaine>,
     /// Semaine affichée (index dans `semaines`).
-    i: usize,
-    charge: bool,
-    ms: u128,
+    pub i: usize,
+    pub charge: bool,
+    pub ms: u128,
+    pub infos: Infos,
     tx: Sender<Msg>,
     rx: Receiver<Msg>,
     toasts: Toasts,
     palette: socle::ui::Palette,
     aide: bool,
+    apparence: bool,
     maj: Option<socle::update::Release>,
     pub quitter: bool,
 }
 
 impl App {
-    pub fn new(ctx: &egui::Context, s: Settings) -> Self {
-        let dark = s.dark.unwrap_or_else(|| theme::system_dark(ctx));
-        let pal = theme::palette(dark);
-        theme::install_fonts(ctx);
-        theme::apply(ctx, &pal);
+    pub fn new(ctx: &egui::Context, mut s: Settings) -> Self {
+        theme::install_fonts_with(ctx, theme::FontOptions { bold: true, ..Default::default() });
+        let converti = s.convertir_theme();
+        let mut hab = Habillage::new(ctx, identite::BILAN, s.apparence.clone(), theme::system_dark(ctx));
+        if socle::testmode::enabled() {
+            hab.set_dossier_cache("BilanTest");
+        }
         let (tx, rx) = channel();
         let mut app = App {
             ctx: ctx.clone(),
             s,
-            pal,
+            hab,
             saver: socle::settings::Saver::new(std::time::Duration::from_millis(500)),
             semaines: Vec::new(),
             i: 0,
             charge: false,
             ms: 0,
+            infos: Infos::default(),
             tx,
             rx,
             toasts: Toasts::default(),
             palette: socle::ui::Palette::default(),
             aide: false,
+            apparence: false,
             maj: None,
             quitter: false,
         };
+        if converti {
+            app.saver.touch();
+        }
         if let Some(msg) = socle::crash::pending_toast(APP, APP) {
             app.toasts.error(msg);
         }
@@ -233,8 +296,8 @@ impl App {
         let (tx, c, s) = (self.tx.clone(), self.ctx.clone(), self.s.clone());
         std::thread::spawn(move || {
             let t = std::time::Instant::now();
-            let v = std::panic::catch_unwind(|| charger(&s)).unwrap_or_default();
-            let _ = tx.send(Msg::Charge(v, t.elapsed().as_millis()));
+            let (v, infos) = std::panic::catch_unwind(|| charger(&s)).unwrap_or_default();
+            let _ = tx.send(Msg::Charge(v, infos, t.elapsed().as_millis()));
             c.request_repaint();
         });
     }
@@ -242,11 +305,12 @@ impl App {
     pub fn tick(&mut self) {
         while let Ok(m) = self.rx.try_recv() {
             match m {
-                Msg::Charge(v, ms) => {
+                Msg::Charge(v, infos, ms) => {
                     // Garde la même semaine à l'écran, même si la liste a glissé (rechargement un lundi).
                     let cible = self.semaines.get(self.i).map_or_else(derniere_semaine, |w| w.lundi);
                     self.i = v.iter().position(|w| w.lundi == cible).unwrap_or(v.len().saturating_sub(1));
                     self.semaines = v;
+                    self.infos = infos;
                     self.charge = true;
                     self.ms = ms;
                 }
@@ -268,7 +332,11 @@ impl App {
                 self.saver.touch();
             }
         }
-        if let Some(d) = self.saver.tick(APP, &self.s) {
+        if self.hab.modifie() {
+            self.s.apparence = self.hab.apparence.clone();
+            self.saver.touch();
+        }
+        if let Some(d) = self.saver.tick(dossier(), &self.s) {
             self.ctx.request_repaint_after(d);
         }
         if let Some(e) = self.saver.take_error() {
@@ -284,14 +352,7 @@ impl App {
         if size.is_some() {
             self.s.window = size;
         }
-        let _ = self.saver.flush(APP, &self.s);
-    }
-
-    fn set_dark(&mut self, d: bool) {
-        self.s.dark = Some(d);
-        self.pal = theme::palette(d);
-        theme::apply(&self.ctx, &self.pal);
-        self.saver.touch();
+        let _ = self.saver.flush(dossier(), &self.s);
     }
 
     fn set_auto(&mut self, on: bool) {
@@ -317,18 +378,27 @@ impl App {
             Command::new("prec", tr!("Semaine précédente")).keys("←").icon(Icon::ArrowLeft),
             Command::new("suiv", tr!("Semaine suivante")).keys("→").icon(Icon::ArrowRight),
             Command::new("recharger", tr!("Recharger les données")).keys("F5").icon(Icon::Refresh),
-            Command::new("theme", tr!("Basculer le thème clair / sombre")).icon(if self.pal.dark { Icon::Sun } else { Icon::Moon }),
+            Command::new("theme", tr!("Basculer le thème clair / sombre")).icon(if self.hab.sombre() { Icon::Sun } else { Icon::Moon }),
             Command::new("auto", if self.s.auto { tr!("Ne plus ouvrir Bilan le lundi") } else { tr!("Ouvrir Bilan chaque lundi") }).icon(Icon::Clock),
             Command::new("sport", tr!("Ouvrir le dossier d'export sport")).icon(Icon::Folder),
             Command::new("maj", tr!("Installer la mise à jour")).icon(Icon::Download).enabled(self.maj.is_some()),
             Command::new("palette", tr!("Palette de commandes")).keys("Ctrl+K").icon(Icon::Command),
             Command::new("aide", tr!("Raccourcis")).keys("F1").icon(Icon::Help),
         ];
+        v.extend(self.hab.commandes());
         v.extend(i18n::commands());
         v
     }
 
-    fn lancer(&mut self, id: &str) {
+    pub fn lancer(&mut self, id: &str) {
+        match self.hab.executer(&self.ctx.clone(), id) {
+            Some(Retour::OuvrirApparence) => {
+                self.apparence = true;
+                return;
+            }
+            Some(Retour::Fait) => return,
+            None => {}
+        }
         // Choix de la langue (menu ⋯ ou Ctrl+K) ; un code vide = suivre Windows.
         if let Some(code) = id.strip_prefix(i18n::COMMAND) {
             i18n::set(code);
@@ -336,14 +406,21 @@ impl App {
             self.saver.touch();
             return;
         }
+        if let Some(i) = id.strip_prefix("semaine.").and_then(|i| i.parse::<usize>().ok()) {
+            self.i = i.min(self.semaines.len().saturating_sub(1));
+            return;
+        }
         match id {
             "prec" => self.i = self.i.saturating_sub(1),
             "suiv" => self.i = (self.i + 1).min(self.semaines.len().saturating_sub(1)),
             "recharger" => self.recharger(),
-            "theme" => self.set_dark(!self.pal.dark),
+            "theme" => {
+                let m = if self.hab.sombre() { ModeTheme::Clair } else { ModeTheme::Sombre };
+                self.hab.set_mode_theme(&self.ctx.clone(), m);
+            }
             "auto" => self.set_auto(!self.s.auto),
             "sport" => {
-                let d = socle::paths::config_dir(APP).join("sport");
+                let d = socle::paths::config_dir(dossier()).join("sport");
                 let _ = std::fs::create_dir_all(&d);
                 let _ = std::process::Command::new("explorer.exe").arg(&d).spawn();
             }
@@ -385,222 +462,97 @@ impl App {
     }
 
     pub fn draw(&mut self, ui: &mut Ui) {
-        let p = self.pal;
+        let ctx = self.ctx.clone();
+        self.hab.debut(&ctx);
+        // Une image déposée sur la fenêtre devient le fond (déposer n'a pas d'autre sens dans Bilan).
+        if !self.apparence {
+            self.hab.gerer_depot(&ctx);
+        }
+        let p = *self.hab.palette();
         let cmds = self.commandes();
-        let mut faire: Option<String> = None;
+        let mut faire = crate::releve::page(ui, self);
 
-        egui::Panel::top("barre").frame(Frame::new().fill(p.surface).inner_margin(Margin::symmetric(12, 8))).show(ui, |ui| {
-            ui.horizontal(|ui| {
-                let n = self.semaines.len();
-                if ui.add_enabled_ui(self.i > 0, |ui| icons::button(ui, Icon::ArrowLeft, 32.0, Look::tool(&p), tr!("Semaine précédente (←)")).clicked()).inner {
-                    faire = Some("prec".into());
-                }
-                if ui.add_enabled_ui(self.i + 1 < n, |ui| icons::button(ui, Icon::ArrowRight, 32.0, Look::tool(&p), tr!("Semaine suivante (→)")).clicked()).inner {
-                    faire = Some("suiv".into());
-                }
-                let titre = self.semaines.get(self.i).map_or("Bilan".to_string(), |w| titre_semaine(w.lundi));
-                ui.label(RichText::new(titre).size(taille::TITRE).color(p.text));
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    ui.menu_button(RichText::new("⋯").size(18.0), |ui| {
-                        let mut auto = self.s.auto;
-                        if ui.checkbox(&mut auto, tr!("Ouvrir Bilan chaque lundi")).changed() {
-                            faire = Some("auto".into());
-                        }
-                        if ui.button(tr!("Dossier d'export sport…")).clicked() {
-                            faire = Some("sport".into());
-                        }
-                        if ui.button(tr!("Recharger (F5)")).clicked() {
-                            faire = Some("recharger".into());
-                        }
-                        if let Some(r) = &self.maj {
-                            if ui.button(tr!("Mettre à jour vers {v}", v = r.version)).clicked() {
-                                faire = Some("maj".into());
-                            }
-                        }
-                        ui.menu_button(tr!(txt::LANGUE), |ui| {
-                            for (code, nom) in std::iter::once(("", tr!(txt::AUTO))).chain(i18n::languages()) {
-                                if ui.selectable_label(self.s.langue == code, nom).clicked() {
-                                    faire = Some(format!("{}{code}", i18n::COMMAND));
-                                }
-                            }
-                        });
-                        ui.separator();
-                        ui.label(RichText::new(tr!(txt::VERSIONS, app = APP, v = env!("CARGO_PKG_VERSION"), s = socle::VERSION)).size(taille::META).color(p.muted));
-                    });
-                    let (ic, tip) = if p.dark { (Icon::Sun, tr!("Thème clair")) } else { (Icon::Moon, tr!("Thème sombre")) };
-                    if icons::button(ui, ic, 32.0, Look::tool(&p), tip).clicked() {
-                        faire = Some("theme".into());
-                    }
-                    if self.charge {
-                        ui.label(RichText::new(format!("{} ms", self.ms)).size(taille::META).color(p.muted));
-                    }
-                });
-            });
-        });
+        if let Some(plus) = faire.plus.take() {
+            egui::Popup::menu(&plus).show(|ui| self.menu(ui, &mut faire.id));
+        }
 
-        egui::CentralPanel::default().frame(Frame::new().fill(p.bg)).show(ui, |ui| {
-            egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
-                let w = ui.available_width().min(760.0);
-                let marge = ((ui.available_width() - w) / 2.0).max(0.0);
-                ui.horizontal(|ui| {
-                    ui.add_space(marge);
-                    ui.vertical(|ui| {
-                        ui.set_width(w);
-                        ui.add_space(12.0);
-                        if !self.charge {
-                            ui.label(RichText::new(tr!("Lecture des données…")).color(p.muted));
-                        } else if let Some(s) = self.semaines.get(self.i).cloned() {
-                            self.page(ui, &s);
-                        }
-                        ui.add_space(16.0);
-                    });
-                });
+        if self.apparence {
+            let mut ouvert = true;
+            egui::Window::new(tr!("Apparence")).open(&mut ouvert).collapsible(false).resizable(false).default_width(380.0).show(&ctx, |ui| {
+                if self.hab.reglages(ui) {
+                    self.s.apparence = self.hab.apparence.clone();
+                    self.saver.touch();
+                }
             });
-        });
+            self.apparence = ouvert;
+        }
 
         self.toasts.ui(ui, &p);
-        if let Some(id) = self.palette.show(&self.ctx, &p, &cmds) {
-            faire = Some(id);
+        if let Some(id) = self.palette.show(&ctx, &p, &cmds) {
+            faire.id = Some(id);
         }
-        socle::ui::help_window(&self.ctx, &p, &mut self.aide, &cmds);
-        if let Some(id) = faire {
+        socle::ui::help_window(&ctx, &p, &mut self.aide, &cmds);
+        if let Some(id) = faire.id {
             self.lancer(&id);
         }
     }
 
-    fn page(&self, ui: &mut Ui, s: &Semaine) {
-        let p = self.pal;
-        if s.lundi > derniere_semaine() {
-            ui.label(RichText::new(tr!("Semaine en cours : chiffres provisoires.")).size(taille::META).color(p.muted));
-            ui.add_space(6.0);
+    /// Menu ⋯ : les réglages de Bilan.
+    fn menu(&self, ui: &mut Ui, faire: &mut Option<String>) {
+        let p = *self.hab.palette();
+        let mut auto = self.s.auto;
+        if ui.checkbox(&mut auto, tr!("Ouvrir Bilan chaque lundi")).changed() {
+            *faire = Some("auto".into());
         }
-        let c = constats(&self.semaines, self.i);
-        if !c.is_empty() {
-            carte(ui, &p, tr!("CONSTATS"), |ui| {
-                for l in c {
-                    ui.label(RichText::new(format!("•  {l}")).size(taille::TEXTE).color(p.text));
-                }
-            });
+        if ui.button(tr!("Dossier d'export sport…")).clicked() {
+            *faire = Some("sport".into());
         }
-
-        carte(ui, &p, tr!("SPORT"), |ui| match &s.sport {
-            None => {
-                vide(ui, &p, tr!("Pas de données pour cette semaine. Dans l'appli sport, touche « Exporter », puis dépose le fichier dans Téléchargements (ou le dossier d'export sport du menu ⋯)."));
+        if ui.button(tr!("Apparence…")).clicked() {
+            *faire = Some("apparence.ouvrir".into());
+        }
+        if let Some(r) = &self.maj {
+            if ui.button(tr!("Mettre à jour vers {v}", v = r.version)).clicked() {
+                *faire = Some("maj".into());
             }
-            Some(sp) => {
-                chiffres(ui, &p, &[(sp.seances.to_string(), &tr!("séance|séances", n = sp.seances)), (format!("{} kg", un(sp.volume_kg)), tr!("volume (charge × reps)"))]);
-                barres(ui, &p, &sp.par_jour, p.add);
-                ui.add_space(6.0);
-                for (nom, n, obj) in &sp.muscles {
-                    jauge(ui, &p, tr(nom), *n, *obj);
-                }
-                for (nom, a, b) in &sp.progres {
-                    ui.label(RichText::new(tr!("↑ {nom} : {a} → {b} kg", nom = tr(nom), a = un(*a), b = un(*b))).size(taille::META).color(p.add));
+        }
+        ui.menu_button(tr!(txt::LANGUE), |ui| {
+            for (code, nom) in std::iter::once(("", tr!(txt::AUTO))).chain(i18n::languages()) {
+                if ui.selectable_label(self.s.langue == code, nom).clicked() {
+                    *faire = Some(format!("{}{code}", i18n::COMMAND));
                 }
             }
         });
-
-        carte(ui, &p, tr!("JEU"), |ui| match &s.jeu {
-            None => vide(ui, &p, tr!("Pas assez de relevés d'Ultimate pour estimer cette semaine.")),
-            Some(j) => {
-                chiffres(ui, &p, &[(format!("≈ {} h", un(j.minutes as f64 / 60.0)), tr!("de jeu"))]);
-                for (nom, m) in &j.top {
-                    ligne(ui, &p, nom, &format!("{} h", un(*m as f64 / 60.0)));
-                }
-                ui.label(RichText::new(tr!("Estimation : écarts entre les relevés de la bibliothèque d'Ultimate (pas des sessions exactes).")).size(taille::META).color(p.muted));
-            }
-        });
-
-        carte(ui, &p, tr!("DEV"), |ui| match &s.dev {
-            None => vide(ui, &p, &tr!("Git introuvable ou aucun dépôt sous {dossiers}.", dossiers = self.s.racines.join(", "))),
-            Some(d) => {
-                let actifs = d.par_jour.iter().filter(|n| **n > 0).count();
-                chiffres(ui, &p, &[(d.commits.to_string(), &tr!("commit|commits", n = d.commits)), (actifs.to_string(), &tr!("jour actif|jours actifs", n = actifs))]);
-                barres(ui, &p, &d.par_jour, p.accent);
-                for (nom, n) in d.projets.iter().take(6) {
-                    ligne(ui, &p, nom, &n.to_string());
-                }
-            }
-        });
-
-        if let Some(m) = &s.memoire {
-            carte(ui, &p, tr!("PRESSE-PAPIERS ET CAPTURES"), |ui| {
-                chiffres(ui, &p, &[(m.copies.to_string(), &tr!("copie|copies", n = m.copies)), (m.captures.to_string(), &tr!("capture|captures", n = m.captures))]);
-                barres(ui, &p, &m.par_jour, p.live);
-            });
-        }
+        ui.separator();
+        ui.label(RichText::new(tr!(txt::VERSIONS, app = APP, v = env!("CARGO_PKG_VERSION"), s = socle::VERSION)).size(theme::taille::META).color(p.muted));
     }
 }
 
 pub const MOIS: [&str; 12] = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
 
-fn titre_semaine(l: NaiveDate) -> String {
+/// « 30 novembre – 6 décembre 2026 ».
+pub fn dates_semaine(l: NaiveDate) -> String {
     use chrono::Datelike;
     let f = l + Duration::days(6);
-    let m = |d: NaiveDate| tr(MOIS[d.month0() as usize]);
+    let m = |d: NaiveDate| i18n::tr(MOIS[d.month0() as usize]);
     if l.month() == f.month() {
-        tr!("Semaine du {a} au {b} {mois}", a = l.day(), b = f.day(), mois = m(f))
+        tr!("{a} – {b} {mois} {an}", a = l.day(), b = f.day(), mois = m(f), an = f.year())
     } else {
-        tr!("Semaine du {a} {m1} au {b} {m2}", a = l.day(), m1 = m(l), b = f.day(), m2 = m(f))
+        tr!("{a} {m1} – {b} {m2} {an}", a = l.day(), m1 = m(l), b = f.day(), m2 = m(f), an = f.year())
     }
 }
 
-fn carte(ui: &mut Ui, p: &Palette, titre: &str, add: impl FnOnce(&mut Ui)) {
-    Frame::new().fill(p.surface).corner_radius(CornerRadius::same(theme::arrondi::CARTE)).inner_margin(Margin::same(14)).show(ui, |ui| {
-        ui.set_width(ui.available_width());
-        ui.label(RichText::new(titre).size(taille::ENTETE).color(p.muted));
-        ui.add_space(4.0);
-        add(ui);
-    });
-    ui.add_space(10.0);
-}
+#[cfg(test)]
+mod tests {
+    use super::*;
 
-fn vide(ui: &mut Ui, p: &Palette, t: &str) {
-    ui.label(RichText::new(t).size(taille::TEXTE).color(p.muted));
-}
-
-fn chiffres(ui: &mut Ui, p: &Palette, v: &[(String, &str)]) {
-    ui.horizontal(|ui| {
-        for (n, l) in v {
-            ui.label(RichText::new(n).size(24.0).color(p.text));
-            ui.label(RichText::new(*l).size(taille::META).color(p.muted));
-            ui.add_space(18.0);
-        }
-    });
-}
-
-fn ligne(ui: &mut Ui, p: &Palette, a: &str, b: &str) {
-    ui.horizontal(|ui| {
-        ui.label(RichText::new(a).size(taille::TEXTE).color(p.text));
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| ui.label(RichText::new(b).size(taille::TEXTE).color(p.muted)));
-    });
-}
-
-/// Sept barres, lundi → dimanche.
-fn barres(ui: &mut Ui, p: &Palette, v: &[u32; 7], c: Color32) {
-    let (r, _) = ui.allocate_exact_size(vec2(7.0 * 34.0, 64.0), Sense::hover());
-    let max = (*v.iter().max().unwrap_or(&0)).max(1) as f32;
-    let pt = ui.painter();
-    let jours: Vec<&str> = tr!("L M M J V S D").split(' ').collect();
-    for (i, n) in v.iter().enumerate() {
-        let x = r.left() + i as f32 * 34.0;
-        let h = 44.0 * *n as f32 / max;
-        let bas = r.top() + 46.0;
-        pt.rect_filled(egui::Rect::from_min_max(egui::pos2(x + 6.0, bas - h.max(2.0)), egui::pos2(x + 28.0, bas)), 3.0, if *n > 0 { c } else { p.border });
-        pt.text(egui::pos2(x + 17.0, bas + 9.0), egui::Align2::CENTER_CENTER, jours.get(i).copied().unwrap_or(""), FontId::proportional(taille::META), p.muted);
+    #[test]
+    fn ancien_theme_converti() {
+        let mut s: Settings = serde_json::from_str(r#"{"dark":true,"auteur":"x"}"#).unwrap();
+        assert!(s.convertir_theme());
+        assert_eq!(s.apparence.theme, Some(ModeTheme::Sombre));
+        assert!(!serde_json::to_string(&s).unwrap().contains("\"dark\""));
+        // Réglages d'avant l'habillage : accent de Bilan, thème de Windows.
+        let s: Settings = serde_json::from_str(r#"{"dark":null}"#).unwrap();
+        assert_eq!((s.apparence.accent, s.apparence.theme), (ModeAccent::Appli, None));
     }
-}
-
-fn jauge(ui: &mut Ui, p: &Palette, nom: &str, n: u32, obj: u32) {
-    ui.horizontal(|ui| {
-        ui.add_sized(vec2(130.0, 18.0), egui::Label::new(RichText::new(nom).size(taille::META).color(p.text)));
-        let (r, _) = ui.allocate_exact_size(vec2(180.0, 8.0), Sense::hover());
-        let pt = ui.painter();
-        pt.rect_filled(r, 4.0, p.soft);
-        let f = if obj == 0 { 1.0 } else { (n as f32 / obj as f32).min(1.0) };
-        let mut r2 = r;
-        r2.set_width(r.width() * f);
-        pt.rect_filled(r2, 4.0, if n >= obj { p.add } else { p.live });
-        ui.label(RichText::new(format!("{n}/{obj}")).size(taille::META).color(p.muted));
-    });
 }

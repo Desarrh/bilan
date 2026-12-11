@@ -11,7 +11,11 @@ Sources (all optional and read-only, a missing source is simply skipped):
 - **Sport**: the latest `appli-sport-*.json` export (Downloads or `%APPDATA%\Bilan\sport`).
 - **Clipboard & screenshots**: `Memoire.exe --stats-semaine --json`, when installed.
 
+The page shows 12 weeks side by side (gaming, workouts and commits on one week axis, a gaming × workouts scatter plot, highlights); hover a bar for that week's details.
+Appearance (⋯ menu or Ctrl+K): background image, glass opacity down to 0 %, Dark / Light / Match Windows theme.
+
 Keys: ←/→ previous/next week, F5 reload, Ctrl+K command palette, F1 help.
+For the app launcher: `Bilan.exe --resume` (one line about last week) and `Bilan.exe --chiffres` (today's gaming minutes, `jeu<TAB>minutes`).
 An optional scheduled task (menu ⋯, off by default) opens Bilan on Monday without stealing focus.
 
 ## Language

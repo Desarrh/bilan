@@ -9,8 +9,6 @@ Semaine suivante (→) = Next week (→)
 Recharger les données = Refresh data
 Recharger (F5) = Refresh (F5)
 Basculer le thème clair / sombre = Toggle light/dark theme
-Thème clair = Light theme
-Thème sombre = Dark theme
 Ouvrir Bilan chaque lundi = Open Bilan every Monday
 Ne plus ouvrir Bilan le lundi = Stop opening Bilan on Mondays
 Ouvrir le dossier d'export sport = Open workout export folder
@@ -29,9 +27,9 @@ mode test : tâche non créée = test mode: no task was created
 le Planificateur de tâches a refusé de créer la tâche = Task Scheduler couldn't create the task
 tâche introuvable ou suppression refusée = Couldn't delete the task. It may already be gone.
 
-# --- Week title ---
-Semaine du {a} au {b} {mois} = Week of {mois} {a}–{b}
-Semaine du {a} {m1} au {b} {m2} = Week of {m1} {a} – {m2} {b}
+# --- Week dates ---
+{a} – {b} {mois} {an} = {mois} {a}–{b}, {an}
+{a} {m1} – {b} {m2} {an} = {m1} {a} – {m2} {b}, {an}
 janvier = January
 février = February
 mars = March
@@ -53,39 +51,66 @@ vendredi = Friday
 samedi = Saturday
 dimanche = Sunday
 
+
 # --- Page ---
 Lecture des données… = Loading your week…
-Semaine en cours : chiffres provisoires. = This week isn't over yet, so these numbers may change.
-CONSTATS = HIGHLIGHTS
-SPORT = WORKOUTS
-JEU = GAMING
-DEV = CODE
-PRESSE-PAPIERS ET CAPTURES = CLIPBOARD AND SCREENSHOTS
+Apparence = Appearance
+Apparence… = Appearance…
+Menu = Menu
+S{n} = W{n}
+{j}/{m} = {m}/{j}
+Semaine = Week
+Jeu h = Gaming h
+Séances = Workouts
+Commits = Commits
+en cours = this week
+Moy. {a}–{b} = Avg. {a}–{b}
+SOURCES = SOURCES
+Dev = Code
+Jeu = Gaming
+Sport = Workouts
+Presse-papiers = Clipboard
+absente = not found
+git, {n} dépôt sous {r}|git, {n} dépôts sous {r} = git, {n} repository in {r}|git, {n} repositories in {r}
+relevés d'Ultimate (estimation) = Ultimate records (estimate)
+{c} copies · {k} captures = {c} copies · {k} screenshots
+{n} source, {d} dépôts lus en {ms} ms|{n} sources, {d} dépôts lus en {ms} ms = {n} source, {d} repositories read in {ms} ms|{n} sources, {d} repositories read in {ms} ms
+{n} semaines, de {a} à {b} = {n} weeks, {a} to {b}
+semaine affichée = selected week
+en cours (provisoire) = this week (not over yet)
+heures, estimées = hours, estimated
+séances = workouts
+commits = commits
+Écarts entre les relevés de la bibliothèque d'Ultimate (pas des sessions exactes). = Based on how total playtime changed in your Ultimate library, not on individual sessions.
+Jours avec au moins une série notée dans l'appli sport. = Days with at least one set logged in your workout app.
+Commits git de l'auteur, sans les fusions. = Your git commits, merges excluded.
+pas d'export = no export
+Jeu × sport = Gaming × workouts
+{n} semaine terminée|{n} semaines terminées = {n} past week|{n} past weeks
+({liste} sans export) = (no export for {liste})
+heures de jeu → = gaming hours →
+médiane {h} h = median {h} h
+moy. {m} = avg. {m}
+Constats {s} = Highlights {s}
 Pas de données pour cette semaine. Dans l'appli sport, touche « Exporter », puis dépose le fichier dans Téléchargements (ou le dossier d'export sport du menu ⋯). = No workout data for this week. In your workout app, tap "Exporter" (Export), then save the file to Downloads or to the workout export folder (⋯ menu).
-séance|séances = workout|workouts
-volume (charge × reps) = volume (weight × reps)
+{n} séance · {s} séries · {kg} kg|{n} séances · {s} séries · {kg} kg = {n} workout · {s} sets · {kg} kg|{n} workouts · {s} sets · {kg} kg
 ↑ {nom} : {a} → {b} kg = ↑ {nom}: {a} → {b} kg
 Pas assez de relevés d'Ultimate pour estimer cette semaine. = The Ultimate launcher hasn't recorded enough data to estimate this week.
-de jeu = played
-Estimation : écarts entre les relevés de la bibliothèque d'Ultimate (pas des sessions exactes). = An estimate based on how total playtime changed in your Ultimate library, not on individual sessions.
-Git introuvable ou aucun dépôt sous {dossiers}. = Git isn't installed, or there are no repositories in {dossiers}.
-commit|commits = commit|commits
-jour actif|jours actifs = active day|active days
-copie|copies = copy|copies
-capture|captures = screenshot|screenshots
+≈ {h} h de jeu = ≈ {h} h of gaming
+Git introuvable ou aucun dépôt. = Git isn't installed, or there are no repositories.
 
-# --- Highlights ---
-{n} séance de sport, contre {m} en moyenne les semaines d'avant.|{n} séances de sport, contre {m} en moyenne les semaines d'avant. = {n} workout, compared with an average of {m} in previous weeks.|{n} workouts, compared with an average of {m} in previous weeks.
-{n} séance de sport.|{n} séances de sport. = {n} workout.|{n} workouts.
+# --- Highlights (the parts between * are shown in bold) ---
+*{n} séance*, contre {m} en moyenne ({de}–{a}).|*{n} séances*, contre {m} en moyenne ({de}–{a}). = *{n} workout*, versus an average of {m} ({de}–{a}).|*{n} workouts*, versus an average of {m} ({de}–{a}).
+*{n} séance* de sport.|*{n} séances* de sport. = *{n} workout*.|*{n} workouts*.
 Sous l'objectif de séries : {liste}. = Below your weekly set targets: {liste}.
 Charge en hausse : {liste}. = You lifted heavier: {liste}.
-Environ {h} h de jeu, plus que d'habitude ({m} h). = About {h} h of gaming, more than your usual {m} h.
-Environ {h} h de jeu, moins que d'habitude ({m} h). = About {h} h of gaming, less than your usual {m} h.
+Environ *{h} h* de jeu, plus que d'habitude ({m} h). = About *{h} h* of gaming, more than your usual {m} h.
+Environ *{h} h* de jeu, moins que d'habitude ({m} h). = About *{h} h* of gaming, less than your usual {m} h.
 {n} commit|{n} commits = {n} commit|{n} commits
 {n} jour|{n} jours = {n} day|{n} days
-{commits} sur {jours}, surtout le {jour}. = {commits} over {jours}, mostly on {jour}.
-Les semaines à plus de {h} h de jeu : {a} séance(s) en moyenne, contre {b} les autres. = When you game more than {h} h a week, you average {a} workouts, versus {b} in other weeks.
-Les semaines à plus de {h} h de jeu : {a} commits en moyenne, contre {b} les autres. = When you game more than {h} h a week, you average {a} commits, versus {b} in other weeks.
+*{commits}* sur {jours}, surtout le {jour}. = *{commits}* over {jours}, mostly on {jour}.
+Plus de {h} h de jeu : *{a} séance* en moyenne, contre {b}.|Plus de {h} h de jeu : *{a} séances* en moyenne, contre {b}. = Over {h} h of gaming: *{a} workout* on average, versus {b}.|Over {h} h of gaming: *{a} workouts* on average, versus {b}.
+Plus de {h} h de jeu : *{a} commits* en moyenne, contre {b}. = Over {h} h of gaming: *{a} commits* on average, versus {b}.
 
 # --- --resume (one line shown by the app launcher) ---
 {h} h de jeu (estimé) = about {h} h of gaming

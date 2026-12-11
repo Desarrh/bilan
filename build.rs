@@ -12,7 +12,7 @@ fn main() {
             .set("CompanyName", "Bilan")
             .set("LegalCopyright", "")
             // Marqueur pour les autres applis (comme VigieCli) : options de ligne de commande prises en charge.
-            .set("BilanCli", "resume");
+            .set("BilanCli", "resume chiffres");
         if let Err(e) = res.compile() {
             println!("cargo:warning=icône non intégrée : {e}");
         }
