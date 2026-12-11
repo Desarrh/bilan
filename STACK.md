@@ -1,6 +1,6 @@
 # Bilan — stack technique (document de référence)
 
-Version 0.3.1 (12/12) : habillage du socle v0.2.2, mise en page « Relevé » (maquette B) ; contrat Centre → Bilan → Lanceur v2 (`--photo`, `--chiffres`).
+Version 0.3.2 (12/12) : habillage du socle v0.2.3 (flou du verre réglable, verre invisible avec texte détouré), mise en page « Relevé » (maquette B) ; contrat Centre → Bilan → Lanceur v2 (`--photo`, `--chiffres`).
 
 ## 1. But et direction
 - **Rôle** : chaque semaine (lundi → dimanche, heure locale), une page qui croise sport, jeu, dev et vidéos, avec des constats factuels.
