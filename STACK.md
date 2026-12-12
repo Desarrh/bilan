@@ -1,6 +1,6 @@
 # Bilan — stack technique (document de référence)
 
-Version 0.4.0 (12/12) : socle v0.3.0 (police, taille du texte, densité, coins, profil Nuit, thèmes partagés ; le relevé suit taille, densité et coins), raccourcis ←, →, F5 réglables (menu ⋯ → Raccourcis…). Avant : habillage du socle v0.2.4 (flou du verre réglable, verre invisible avec texte détouré, fenêtres posées par-dessus toujours opaques), mise en page « Relevé » (maquette B) ; contrat Centre → Bilan → Lanceur v2 (`--photo`, `--chiffres`).
+Version 0.5.0 (12/12) : nouvelle icône (carte en verre sur un paysage vert, `C:\Dev\maquettes\icones\final.py`), contour du texte retiré (socle v0.3.2). Version 0.4.0 : socle v0.3.0 (police, taille du texte, densité, coins, profil Nuit, thèmes partagés ; le relevé suit taille, densité et coins), raccourcis ←, →, F5 réglables (menu ⋯ → Raccourcis…). Avant : habillage du socle v0.2.4 (flou du verre réglable, verre invisible avec texte détouré, fenêtres posées par-dessus toujours opaques), mise en page « Relevé » (maquette B) ; contrat Centre → Bilan → Lanceur v2 (`--photo`, `--chiffres`).
 
 ## 1. But et direction
 - **Rôle** : chaque semaine (lundi → dimanche, heure locale), une page qui croise sport, jeu, dev et vidéos, avec des constats factuels.
