@@ -1,4 +1,4 @@
-# Bilan in English. One line per string: "français = English". American English.
+# Recap in English. One line per string: "français = English". American English.
 @nom = English
 
 # --- Window, menu, command palette ---
@@ -8,8 +8,8 @@ Recharger les données = Refresh data
 Modifier les raccourcis = Edit shortcuts
 Raccourcis… = Shortcuts…
 Basculer le thème clair / sombre = Toggle light/dark theme
-Ouvrir Bilan chaque lundi = Open Bilan every Monday
-Ne plus ouvrir Bilan le lundi = Stop opening Bilan on Mondays
+Ouvrir Recap chaque lundi = Open Recap every Monday
+Ne plus ouvrir Recap le lundi = Stop opening Recap on Mondays
 Ouvrir le dossier d'export sport = Open workout export folder
 Dossier d'export sport… = Workout export folder…
 Installer la mise à jour = Install update
@@ -18,10 +18,10 @@ Palette de commandes = Command palette
 Raccourcis = Keyboard shortcuts
 
 # --- Notifications ---
-Bilan {v} est disponible (menu ⋯) = Bilan {v} is available (see the ⋯ menu)
+Recap {v} est disponible (menu ⋯) = Recap {v} is available (see the ⋯ menu)
 Téléchargement de la mise à jour… = Downloading update…
-Bilan s'ouvrira le lundi = Bilan will open on Mondays
-Ouverture du lundi désactivée = Bilan will no longer open on Mondays
+Recap s'ouvrira le lundi = Recap will open on Mondays
+Ouverture du lundi désactivée = Recap will no longer open on Mondays
 mode test : tâche non créée = test mode: no task was created
 le Planificateur de tâches a refusé de créer la tâche = Task Scheduler couldn't create the task
 tâche introuvable ou suppression refusée = Couldn't delete the task. It may already be gone.

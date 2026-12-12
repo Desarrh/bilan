@@ -10,7 +10,7 @@ const JEU_H: [f64; 12] = [14.5, 18.0, 9.5, 21.0, 16.5, 7.0, 12.0, 19.5, 8.5, 11.
 const SEANCES: [Option<u32>; 12] = [Some(3), Some(1), None, Some(0), Some(2), Some(4), Some(3), Some(1), Some(3), Some(3), Some(4), Some(2)];
 const COMMITS: [u32; 12] = [42, 18, 61, 12, 35, 74, 58, 22, 80, 66, 71, 38];
 const COPIES: [u32; 12] = [180, 150, 230, 120, 200, 260, 190, 140, 240, 210, 214, 90];
-const DEPOTS: [&str; 6] = ["socle", "bilan", "memoire", "lanceur", "explorateur", "centre"];
+const DEPOTS: [&str; 6] = ["socle", "recap", "clip", "launcher", "files", "control"];
 /// (muscle, séries, objectif) de la semaine détaillée.
 const MUSCLES: [(&str, u32, u32); 12] = [
     ("Dos", 12, 10),
@@ -76,6 +76,6 @@ pub fn semaines(lundis: &[NaiveDate]) -> (Vec<Semaine>, Infos) {
             Semaine { lundi, sport, jeu: Some(jeu), dev: Some(dev), memoire: Some(memoire) }
         })
         .collect();
-    let infos = Infos { depots: 9, jeu: true, sport: Some("appli-sport-2026-12-07.json".into()), memoire: Some("Memoire.exe".into()) };
+    let infos = Infos { depots: 9, jeu: true, sport: Some("appli-sport-2026-12-07.json".into()), memoire: Some("Clip.exe".into()) };
     (v, infos)
 }

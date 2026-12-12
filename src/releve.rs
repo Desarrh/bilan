@@ -163,7 +163,7 @@ fn tableau(ui: &Ui, app: &App, p: &Palette, mi: Mise, side: Rect, faire: &mut Fa
     let k = mi.k;
     let cols = [side.left() + 18.0, side.left() + 150.0 * k, side.left() + 214.0 * k, side.right() - 18.0];
     icone(ui, pos2(cols[0] + 9.0 * k, side.top() + 28.0 * k), 18.0 * k, Icon::Chart, p.accent);
-    texte(ui, pos2(cols[0] + 28.0 * k, side.top() + 28.0 * k), Align2::LEFT_CENTER, "Bilan", fb(16.0), p.text);
+    texte(ui, pos2(cols[0] + 28.0 * k, side.top() + 28.0 * k), Align2::LEFT_CENTER, "Recap", fb(16.0), p.text);
     let ck = pos2(cols[3] - 10.0 * k, side.top() + 28.0 * k);
     let rk = zone(ui, Id::unique("ctrl-k"), Rect::from_center_size(ck, vec2(28.0 * k, 28.0 * k)), false, p, mi.petit());
     icone(ui, ck, 15.0 * k, Icon::Command, p.muted);

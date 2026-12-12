@@ -18,10 +18,14 @@ struct Stats {
 /// Chemin réglé s'il existe, sinon les emplacements connus.
 pub fn trouver(reglage: Option<&str>) -> Option<PathBuf> {
     let mut c: Vec<PathBuf> = reglage.filter(|r| !r.trim().is_empty()).map(PathBuf::from).into_iter().collect();
+    // Clip (anciennement Mémoire) d'abord, puis les anciens noms
+    c.push(PathBuf::from(r"C:\Dev\memoire\dist\Clip.exe"));
     c.push(PathBuf::from(r"C:\Dev\memoire\dist\Memoire.exe"));
     if let Some(p) = std::env::var_os("LOCALAPPDATA") {
+        c.push(PathBuf::from(&p).join("Clip").join("Clip.exe"));
         c.push(PathBuf::from(p).join("Memoire").join("Memoire.exe"));
     }
+    c.push(PathBuf::from(r"C:\Dev\memoire\target\release\Clip.exe"));
     c.push(PathBuf::from(r"C:\Dev\memoire\target\release\memoire.exe"));
     // Un chemin réglé qui n'existe pas n'empêche pas de retomber sur les emplacements connus.
     c.into_iter().find(|p| p.is_file())

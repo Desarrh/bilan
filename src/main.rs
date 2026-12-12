@@ -116,7 +116,7 @@ impl ApplicationHandler<Instant> for Runner {
         // Taille de la maquette (1280 × 800 points) ; une taille gardée d'avant le relevé (860 × 900) est trop étroite.
         let (w, h) = self.settings.as_ref().and_then(|s| s.window).filter(|s| s.0 >= MIN.0).unwrap_or((1280.0, 800.0));
         let mut attrs = Window::default_attributes()
-            .with_title("Bilan")
+            .with_title("Recap")
             .with_inner_size(LogicalSize::new(w, h.max(MIN.1)))
             .with_min_inner_size(LogicalSize::new(MIN.0, MIN.1))
             .with_window_icon(window_icon());
@@ -273,6 +273,8 @@ mod tests {
 
 fn main() {
     T0.get_or_init(Instant::now);
+    // avant toute lecture : %APPDATA%\Bilan → Recap (ancien gardé en Bilan.migre)
+    app::init_nom();
     // Résumé texte pour le Lanceur : avant l'instance unique, aucune fenêtre ouverte ni ramenée.
     // Chiffres du jour pour le Lanceur (`ecran`, `jeu`, `commits`), même principe.
     if std::env::args().any(|a| a == "--chiffres") {
@@ -299,7 +301,7 @@ fn main() {
     if socle::testmode::enabled() {
         socle::testmode::low_priority();
     }
-    socle::crash::install(app::APP, env!("CARGO_PKG_VERSION"));
+    socle::crash::install(app::nom(), env!("CARGO_PKG_VERSION"));
     socle::update::rollback_on_panic();
     if socle::update::startup() == socle::update::Startup::RolledBack {
         return;
@@ -324,6 +326,9 @@ fn main() {
         socle::instance::Start::Forwarded if !after_update => return,
         socle::instance::Start::Primary(i) => instance = Some(i),
         _ => {}
+    }
+    if !socle::testmode::enabled() {
+        std::thread::spawn(tache::migrer);
     }
 
     let Ok(event_loop) = EventLoop::<Instant>::with_user_event().build() else { return };

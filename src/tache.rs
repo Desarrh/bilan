@@ -1,5 +1,5 @@
-//! Tâche planifiée Windows « Bilan » : chaque jour à 10 h (ou dès que le PC est allumé),
-//! lance `Bilan.exe --auto`, qui photographie le temps de jeu et n'ouvre la fenêtre
+//! Tâche planifiée Windows « Bilan (ouverture du lundi) » (nom gardé) : chaque jour à 10 h (ou dès que le PC est allumé),
+//! lance `Recap.exe --auto`, qui photographie le temps de jeu et n'ouvre la fenêtre
 //! que si le bilan de la semaine écoulée n'a pas encore été vu. Pas d'admin : déclencheur horaire.
 //! Activée seulement depuis les réglages, jamais pendant les tests (règle §0).
 
@@ -42,8 +42,36 @@ pub fn activer() -> Result<(), String> {
     if ok { Ok(()) } else { Err(tr!("le Planificateur de tâches a refusé de créer la tâche").into()) }
 }
 
+/// Renommage Bilan → Recap : la tâche existante qui lance encore l'ancien `Bilan.exe` est
+/// recréée (même nom) vers l'exe courant. Rien si elle n'existe pas.
+pub fn migrer() {
+    let Ok(exe) = std::env::current_exe() else { return };
+    let mut c = commande("schtasks");
+    c.args(["/Query", "/TN", NOM, "/XML"]);
+    let Some(o) = sortie(c, Duration::from_secs(10)) else { return };
+    if vise_ancien(&String::from_utf8_lossy(&o), &exe.to_string_lossy()) {
+        let _ = activer();
+    }
+}
+
+fn vise_ancien(xml: &str, exe: &str) -> bool {
+    let x = xml.replace('\0', "").to_lowercase();
+    x.contains("\\bilan.exe</command>") && !x.contains(&format!("{}</command>", exe.to_lowercase()))
+}
+
 pub fn desactiver() -> Result<(), String> {
     let mut c = commande("schtasks");
     c.args(["/Delete", "/F", "/TN", NOM]);
     sortie(c, Duration::from_secs(10)).map(|_| ()).ok_or_else(|| tr!("tâche introuvable ou suppression refusée").into())
+}
+
+#[cfg(test)]
+mod tests_migrer {
+    #[test]
+    fn tache_vers_recap() {
+        let x = super::xml(r"C:\Dev\bilan\dist\Bilan.exe");
+        assert!(super::vise_ancien(&x, r"C:\Dev\bilan\dist\Recap.exe"));
+        assert!(!super::vise_ancien(&x, r"C:\Dev\bilan\dist\Bilan.exe"));
+        assert!(!super::vise_ancien(&super::xml(r"C:\Dev\bilan\dist\Recap.exe"), r"C:\Dev\bilan\dist\Recap.exe"));
+    }
 }

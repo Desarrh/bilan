@@ -109,7 +109,7 @@ pub fn trouver(dossiers: &[PathBuf]) -> Option<PathBuf> {
     best.map(|(_, p)| p)
 }
 
-/// Dossiers par défaut : %USERPROFILE%\Downloads et %APPDATA%\Bilan\sport.
+/// Dossiers par défaut : %USERPROFILE%\Downloads et %APPDATA%\Recap\sport (puis l'ancien %APPDATA%\Bilan\sport s'il existe).
 pub fn dossiers() -> Vec<PathBuf> {
     let var = |k| std::env::var_os(k).map(PathBuf::from);
     let mut v = Vec::new();
@@ -117,7 +117,11 @@ pub fn dossiers() -> Vec<PathBuf> {
         v.push(p.join("Downloads"));
     }
     if let Some(p) = var("APPDATA") {
-        v.push(p.join("Bilan").join("sport"));
+        v.push(p.join("Recap").join("sport"));
+        let ancien = p.join("Bilan").join("sport");
+        if ancien.is_dir() {
+            v.push(ancien);
+        }
     }
     v
 }

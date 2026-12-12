@@ -16,20 +16,37 @@ use socle::ui::{Command, Toasts};
 use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, Sender, channel};
 
-pub const APP: &str = "Bilan";
+pub const ANCIEN: &str = "Bilan";
+pub const NOUVEAU: &str = "Recap";
+static NOM: std::sync::OnceLock<&'static str> = std::sync::OnceLock::new();
+
+fn renommage_force() -> bool {
+    std::env::var_os("SOCLE_RENOMMAGE").is_some_and(|v| v == "1")
+}
+
+/// Tout au début de `main` : déplace les données de l'ancien nom Bilan (hors mode test, sauf
+/// `SOCLE_RENOMMAGE=1`). Le nom renvoyé sert à tout pendant la session.
+pub fn init_nom() -> &'static str {
+    *NOM.get_or_init(|| if !socle::testmode::enabled() || renommage_force() { socle::instance::renommage(ANCIEN, NOUVEAU) } else { NOUVEAU })
+}
+
+/// Recap (Bilan si l'ancien tourne encore ou si la copie a échoué).
+pub fn nom() -> &'static str {
+    NOM.get().copied().unwrap_or(NOUVEAU)
+}
 const SEMAINES: usize = 12;
 
 pub static UPDATER: socle::update::Updater = socle::update::Updater {
-    repo: "Desarrh/bilan",
+    repo: "Desarrh/recap",
     current: env!("CARGO_PKG_VERSION"),
     asset_suffix: "windows-x64.zip",
     exe_name: None,
 };
 
-/// Dossier des réglages et des fichiers de Bilan : `BilanTest` en mode test (règle n° 0 :
+/// Dossier des réglages et des fichiers de Recap : `RecapTest` en mode test (règle n° 0 :
 /// jamais les vrais réglages ni les vraies photos de jeu pendant les tests).
 pub fn dossier() -> &'static str {
-    if socle::testmode::enabled() { "BilanTest" } else { APP }
+    if socle::testmode::enabled() && !renommage_force() { "RecapTest" } else { nom() }
 }
 
 #[derive(Serialize, Deserialize, Clone)]
@@ -193,7 +210,9 @@ pub fn chiffres() -> String {
     let jour = Local::now().date_naive();
     let base = std::env::var_os("APPDATA").map(PathBuf::from).unwrap_or_default();
     let mut out = String::new();
-    if let Some(m) = presence(&std::fs::read_to_string(base.join("Centre").join("presence.tsv")).unwrap_or_default(), jour) {
+    // Control (anciennement Centre) d'abord, puis l'ancien dossier
+    let tsv = ["Control", "Centre"].iter().find_map(|d| std::fs::read_to_string(base.join(d).join("presence.tsv")).ok()).unwrap_or_default();
+    if let Some(m) = presence(&tsv, jour) {
         out.push_str(&format!("ecran\t{m}\n"));
     }
     if let Some(m) = jeu::du_jour(&jeu::dossier_ultimate(), &photos_jeu(), jour) {
@@ -304,10 +323,13 @@ impl App {
         let converti = s.convertir_theme();
         let mut hab = Habillage::new(ctx, identite::BILAN, s.apparence.clone(), theme::system_dark(ctx));
         if socle::testmode::enabled() {
-            hab.set_dossier_cache("BilanTest");
-            let d = std::env::temp_dir().join("BilanTest");
+            hab.set_dossier_cache("RecapTest");
+            let d = std::env::temp_dir().join("RecapTest");
             hab.set_dossier_socle(d.join("Socle"));
             hab.set_fichier_centre(d.join("niveau-ecran.txt"));
+        } else if nom() != NOUVEAU {
+            // ancien nom gardé pour cette session (Bilan tourne encore ou copie échouée)
+            hab.set_dossier_cache(nom());
         }
         let rac = raccourcis(&s);
         let (tx, rx) = channel();
@@ -335,7 +357,7 @@ impl App {
         if converti {
             app.saver.touch();
         }
-        if let Some(msg) = socle::crash::pending_toast(APP, APP) {
+        if let Some(msg) = socle::crash::pending_toast(nom(), "Recap") {
             app.toasts.error(msg);
         }
         app.recharger();
@@ -384,7 +406,7 @@ impl App {
                 }
                 Msg::Maj(r) => {
                     if let Some(r) = &r {
-                        self.toasts.info(tr!("Bilan {v} est disponible (menu ⋯)", v = r.version));
+                        self.toasts.info(tr!("Recap {v} est disponible (menu ⋯)", v = r.version));
                     }
                     self.maj = r;
                 }
@@ -429,7 +451,7 @@ impl App {
             Ok(()) => {
                 self.s.auto = on;
                 self.saver.touch();
-                self.toasts.ok(if on { tr!("Bilan s'ouvrira le lundi") } else { tr!("Ouverture du lundi désactivée") });
+                self.toasts.ok(if on { tr!("Recap s'ouvrira le lundi") } else { tr!("Ouverture du lundi désactivée") });
             }
             Err(e) if !on => {
                 // La tâche n'existait déjà plus : le réglage suit quand même.
@@ -453,7 +475,7 @@ impl App {
             Command::new("recharger", tr!("Recharger les données")).keys(self.touches("recharger")).icon(Icon::Refresh),
             Command::new("raccourcis", tr!("Modifier les raccourcis")).icon(Icon::Keyboard),
             Command::new("theme", tr!("Basculer le thème clair / sombre")).icon(if self.hab.sombre() { Icon::Sun } else { Icon::Moon }),
-            Command::new("auto", if self.s.auto { tr!("Ne plus ouvrir Bilan le lundi") } else { tr!("Ouvrir Bilan chaque lundi") }).icon(Icon::Clock),
+            Command::new("auto", if self.s.auto { tr!("Ne plus ouvrir Recap le lundi") } else { tr!("Ouvrir Recap chaque lundi") }).icon(Icon::Clock),
             Command::new("sport", tr!("Ouvrir le dossier d'export sport")).icon(Icon::Folder),
             Command::new("maj", tr!("Installer la mise à jour")).icon(Icon::Download).enabled(self.maj.is_some()),
             Command::new("palette", tr!("Palette de commandes")).keys("Ctrl+K").icon(Icon::Command),
@@ -578,7 +600,7 @@ impl App {
         if self.edit_rac {
             let mut ouvert = true;
             egui::Window::new(tr!("Raccourcis")).open(&mut ouvert).collapsible(false).resizable(false).show(&ctx, |ui| {
-                if let Some(i) = socle::ui::raccourcis::editeur(ui, &p, egui::Id::unique("bilan-rac"), "Bilan", &mut self.rac) {
+                if let Some(i) = socle::ui::raccourcis::editeur(ui, &p, egui::Id::unique("bilan-rac"), "Recap", &mut self.rac) {
                     let e = &self.rac[i];
                     if e.raccourci == e.defaut {
                         self.s.raccourcis.remove(&e.id);
@@ -605,7 +627,7 @@ impl App {
     fn menu(&self, ui: &mut Ui, faire: &mut Option<String>) {
         let p = *self.hab.palette();
         let mut auto = self.s.auto;
-        if ui.checkbox(&mut auto, tr!("Ouvrir Bilan chaque lundi")).changed() {
+        if ui.checkbox(&mut auto, tr!("Ouvrir Recap chaque lundi")).changed() {
             *faire = Some("auto".into());
         }
         if ui.button(tr!("Dossier d'export sport…")).clicked() {
@@ -630,7 +652,7 @@ impl App {
             }
         });
         ui.separator();
-        ui.label(RichText::new(tr!(txt::VERSIONS, app = APP, v = env!("CARGO_PKG_VERSION"), s = socle::VERSION)).size(theme::taille::META).color(p.muted));
+        ui.label(RichText::new(tr!(txt::VERSIONS, app = "Recap", v = env!("CARGO_PKG_VERSION"), s = socle::VERSION)).size(theme::taille::META).color(p.muted));
     }
 }
 
@@ -695,5 +717,28 @@ mod tests {
         // Réglages d'avant l'habillage : accent de Bilan, thème de Windows.
         let s: Settings = serde_json::from_str(r#"{"dark":null}"#).unwrap();
         assert_eq!((s.apparence.accent, s.apparence.theme), (ModeAccent::Appli, None));
+    }
+}
+
+#[cfg(test)]
+mod tests_renommage {
+    /// Faux profil : `%APPDATA%\Bilan` et `%LOCALAPPDATA%\Bilan` → Recap, ancien en `.migre`.
+    #[test]
+    fn migration_bilan_vers_recap() {
+        let t = std::env::temp_dir().join(format!("recap-migration-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&t);
+        let (roam, local) = (t.join("Roaming"), t.join("Local"));
+        std::fs::create_dir_all(roam.join(super::ANCIEN).join("sport")).unwrap();
+        std::fs::create_dir_all(local.join(super::ANCIEN)).unwrap();
+        std::fs::write(roam.join(super::ANCIEN).join("settings.json"), b"{}").unwrap();
+        std::fs::write(roam.join(super::ANCIEN).join("sport").join("s.json"), b"[1]").unwrap();
+        std::fs::write(local.join(super::ANCIEN).join("c.bin"), b"c").unwrap();
+        let m = socle::paths::migrer_dans(&[roam.clone(), local.clone()], super::ANCIEN, super::NOUVEAU);
+        assert!(!matches!(m, socle::paths::Migration::Echec(_)));
+        assert_eq!(std::fs::read(roam.join("Recap").join("sport").join("s.json")).unwrap(), b"[1]");
+        assert_eq!(std::fs::read(roam.join("Recap").join("settings.json")).unwrap(), b"{}");
+        assert_eq!(std::fs::read(local.join("Recap").join("c.bin")).unwrap(), b"c");
+        assert!(roam.join("Bilan.migre").is_dir() && local.join("Bilan.migre").is_dir() && !roam.join("Bilan").exists());
+        let _ = std::fs::remove_dir_all(&t);
     }
 }
