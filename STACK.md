@@ -1,6 +1,6 @@
 # Bilan — stack technique (document de référence)
 
-Version 0.3.4 (12/12) : habillage du socle v0.2.4 (flou du verre réglable, verre invisible avec texte détouré, fenêtres posées par-dessus toujours opaques), mise en page « Relevé » (maquette B) ; contrat Centre → Bilan → Lanceur v2 (`--photo`, `--chiffres`).
+Version 0.4.0 (12/12) : socle v0.3.0 (police, taille du texte, densité, coins, profil Nuit, thèmes partagés ; le relevé suit taille, densité et coins), raccourcis ←, →, F5 réglables (menu ⋯ → Raccourcis…). Avant : habillage du socle v0.2.4 (flou du verre réglable, verre invisible avec texte détouré, fenêtres posées par-dessus toujours opaques), mise en page « Relevé » (maquette B) ; contrat Centre → Bilan → Lanceur v2 (`--photo`, `--chiffres`).
 
 ## 1. But et direction
 - **Rôle** : chaque semaine (lundi → dimanche, heure locale), une page qui croise sport, jeu, dev et vidéos, avec des constats factuels.
@@ -54,11 +54,13 @@ Réglages `%APPDATA%\Bilan\settings.json` (`langue`, `auteur`, `racines`, `exclu
 | Exe release | 5,7 Mo | 8,0 Mo (feature `habillage` : décodeurs d'images) |
 | `--chiffres` (lancement compris) | — | ≈ 100 ms |
 
+0.4.0 (socle v0.3.0, rien de personnalisé), 7 essais alternés avec 0.3.5 : 1re image 118 ms contre 108 ms (machine chargée, bruit de ±100 ms) ; CPU au repos 0 ms / 15 s ; RAM 24,4 Mo (inchangée) ; exe 8,4 Mo (+0,3 Mo).
+
 ## 8. Limites connues
 - Jeu **approximatif** : Ultimate ne photographie qu'au rafraîchissement de sa bibliothèque (jour UTC) ; Bilan ajoute une photo à chaque lancement. Un écart entre deux photos éloignées est attribué à la semaine de la photo finale.
 - Sport : dépend d'un export manuel ; une semaine après la date du fichier reste vide.
 - Tâche planifiée jamais créée pendant les tests (§0) : non vérifiée sur la machine.
-- Pas de tests d'interface ; `cargo test` : 15 tests (sources, constats, semaine, échelles, ancien thème, présence et jeu du jour, anglais complet).
+- Pas de tests d'interface ; `cargo test` : 16 tests (sources, constats, semaine, échelles, ancien thème, raccourcis relus, présence et jeu du jour, anglais complet).
 
 ## 9. Pistes (à valider)
 - Ultimate : `sessions.jsonl` (sessions datées) pour un temps de jeu exact.

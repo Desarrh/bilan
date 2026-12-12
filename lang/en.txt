@@ -4,10 +4,9 @@
 # --- Window, menu, command palette ---
 Semaine précédente = Previous week
 Semaine suivante = Next week
-Semaine précédente (←) = Previous week (←)
-Semaine suivante (→) = Next week (→)
 Recharger les données = Refresh data
-Recharger (F5) = Refresh (F5)
+Modifier les raccourcis = Edit shortcuts
+Raccourcis… = Shortcuts…
 Basculer le thème clair / sombre = Toggle light/dark theme
 Ouvrir Bilan chaque lundi = Open Bilan every Monday
 Ne plus ouvrir Bilan le lundi = Stop opening Bilan on Mondays

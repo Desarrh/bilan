@@ -48,6 +48,26 @@ fn icone(ui: &Ui, c: Pos2, t: f32, ic: Icon, col: Color32) {
     icons::paint(ui.painter(), Rect::from_center_size(c, vec2(t, t)), ic, col);
 }
 
+/// Mesures de la page selon l'apparence : `k` = taille du texte (au moins 1 : les positions
+/// suivent un texte agrandi, jamais rétréci), `d` = densité, `r` = rayon des panneaux (12 si
+/// l'utilisateur n'a rien choisi, comme la maquette). Tout vaut 1 / 12 sans personnalisation.
+#[derive(Clone, Copy)]
+struct Mise {
+    k: f32,
+    d: f32,
+    r: f32,
+}
+
+impl Mise {
+    fn de(hab: &Habillage) -> Mise {
+        Mise { k: hab.apparence.taille_texte.max(1.0), d: hab.densite(), r: hab.apparence.arrondi.map_or(12.0, f32::from) }
+    }
+    /// Rayon des petits éléments (boutons, lignes) : moitié de celui des panneaux.
+    fn petit(self) -> f32 {
+        (self.r / 2.0).round()
+    }
+}
+
 /// Élément cliquable : survol animé (anim::fond).
 fn zone(ui: &Ui, id: Id, r: Rect, sel: bool, p: &Palette, rayon: f32) -> Response {
     let resp = ui.interact(r, id, Sense::click());
@@ -67,7 +87,7 @@ fn verre(ui: &Ui, hab: &Habillage, r: Rect, rayon: f32) {
 }
 
 /// Phrase avec des passages en gras (`*…*`), repliée à `largeur`.
-fn job(s: &str, largeur: f32, taille: f32, c: Color32, fort: Color32) -> LayoutJob {
+fn job(s: &str, largeur: f32, taille: f32, k: f32, c: Color32, fort: Color32) -> LayoutJob {
     let mut job = LayoutJob::default();
     job.wrap.max_width = largeur;
     for (i, morceau) in s.split('*').enumerate() {
@@ -75,7 +95,7 @@ fn job(s: &str, largeur: f32, taille: f32, c: Color32, fort: Color32) -> LayoutJ
             continue;
         }
         let gras = i % 2 == 1;
-        let fmt = TextFormat { font_id: if gras { fb(taille) } else { f(taille) }, color: if gras { fort } else { c }, line_height: Some(taille * 1.42), ..Default::default() };
+        let fmt = TextFormat { font_id: if gras { fb(taille) } else { f(taille) }, color: if gras { fort } else { c }, line_height: Some(taille * 1.42 * k), ..Default::default() };
         job.append(morceau, 0.0, fmt);
     }
     job
@@ -124,47 +144,49 @@ pub fn page(ui: &mut Ui, app: &App) -> Faire {
     let mut faire = Faire::default();
     let hab = &app.hab;
     let p = *hab.palette();
+    let mi = Mise::de(hab);
     let s = ui.max_rect();
-    let m = 16.0;
+    let m = (16.0 * mi.d).round();
     let top = s.top() + m;
-    let side = Rect::from_min_max(pos2(s.left() + m, top), pos2(s.left() + m + 300.0, s.bottom() - m));
-    let main = Rect::from_min_max(pos2(side.right() + 12.0, top), pos2(s.right() - m, s.bottom() - m));
-    verre(ui, hab, side, 12.0);
-    verre(ui, hab, main, 12.0);
-    tableau(ui, app, &p, side, &mut faire);
-    principal(ui, app, &p, main, &mut faire);
+    let side = Rect::from_min_max(pos2(s.left() + m, top), pos2(s.left() + m + (300.0 * mi.k).round(), s.bottom() - m));
+    let main = Rect::from_min_max(pos2(side.right() + (12.0 * mi.d).round(), top), pos2(s.right() - m, s.bottom() - m));
+    verre(ui, hab, side, mi.r);
+    verre(ui, hab, main, mi.r);
+    tableau(ui, app, &p, mi, side, &mut faire);
+    principal(ui, app, &p, mi, main, &mut faire);
     faire
 }
 
 /// Tableau des semaines, moyennes et sources (verre 1).
-fn tableau(ui: &Ui, app: &App, p: &Palette, side: Rect, faire: &mut Faire) {
+fn tableau(ui: &Ui, app: &App, p: &Palette, mi: Mise, side: Rect, faire: &mut Faire) {
     let trait_ = p.border;
-    let cols = [side.left() + 18.0, side.left() + 150.0, side.left() + 214.0, side.right() - 18.0];
-    icone(ui, pos2(cols[0] + 9.0, side.top() + 28.0), 18.0, Icon::Chart, p.accent);
-    texte(ui, pos2(cols[0] + 28.0, side.top() + 28.0), Align2::LEFT_CENTER, "Bilan", fb(16.0), p.text);
-    let ck = pos2(cols[3] - 10.0, side.top() + 28.0);
-    let rk = zone(ui, Id::unique("ctrl-k"), Rect::from_center_size(ck, vec2(28.0, 28.0)), false, p, 6.0);
-    icone(ui, ck, 15.0, Icon::Command, p.muted);
+    let k = mi.k;
+    let cols = [side.left() + 18.0, side.left() + 150.0 * k, side.left() + 214.0 * k, side.right() - 18.0];
+    icone(ui, pos2(cols[0] + 9.0 * k, side.top() + 28.0 * k), 18.0 * k, Icon::Chart, p.accent);
+    texte(ui, pos2(cols[0] + 28.0 * k, side.top() + 28.0 * k), Align2::LEFT_CENTER, "Bilan", fb(16.0), p.text);
+    let ck = pos2(cols[3] - 10.0 * k, side.top() + 28.0 * k);
+    let rk = zone(ui, Id::unique("ctrl-k"), Rect::from_center_size(ck, vec2(28.0 * k, 28.0 * k)), false, p, mi.petit());
+    icone(ui, ck, 15.0 * k, Icon::Command, p.muted);
     if rk.on_hover_text(tr!("Palette de commandes (Ctrl+K)")).clicked() {
         faire.id = Some("palette".into());
     }
-    let mut y = side.top() + 68.0;
+    let mut y = side.top() + 68.0 * k;
     texte(ui, pos2(cols[0], y), Align2::LEFT_CENTER, tr!("Semaine"), fb(11.5), p.muted);
     texte(ui, pos2(cols[1], y), Align2::RIGHT_CENTER, tr!("Jeu h"), fb(11.5), p.muted);
     texte(ui, pos2(cols[2], y), Align2::RIGHT_CENTER, tr!("Séances"), fb(11.5), p.muted);
     texte(ui, pos2(cols[3], y), Align2::RIGHT_CENTER, tr!("Commits"), fb(11.5), p.muted);
-    y += 16.0;
+    y += 16.0 * k;
     filet(ui, pos2(side.left() + 12.0, y), pos2(side.right() - 12.0, y), trait_);
     let n = app.semaines.len();
-    // 33 points par ligne comme la maquette, moins si la fenêtre est basse.
-    let rh = ((side.height() - 250.0) / n.max(1) as f32).clamp(24.0, 33.0);
+    // 33 points par ligne comme la maquette (× densité, × taille du texte), moins si la fenêtre est basse.
+    let rh = ((side.height() - 250.0 * k) / n.max(1) as f32).clamp(24.0 * k, (33.0 * mi.d * k).round().max(24.0 * k));
     let courant = derniere_semaine();
     for i in (0..n).rev() {
         let w = &app.semaines[i];
         let en_cours = w.lundi > courant;
         let sel = i == app.i;
         let r = Rect::from_min_size(pos2(side.left() + 6.0, y + 2.0), vec2(side.width() - 12.0, rh - 4.0));
-        if zone(ui, Id::unique("sem").with(i), r, sel, p, 6.0).clicked() {
+        if zone(ui, Id::unique("sem").with(i), r, sel, p, mi.petit()).clicked() {
             faire.id = Some(format!("semaine.{i}"));
         }
         if sel {
@@ -173,7 +195,7 @@ fn tableau(ui: &Ui, app: &App, p: &Palette, side: Rect, faire: &mut Faire) {
         let cy = y + rh / 2.0;
         let c = if en_cours { p.muted } else { p.text };
         texte(ui, pos2(cols[0], cy), Align2::LEFT_CENTER, &sem(w.lundi), if sel { fb(13.5) } else { f(13.5) }, c);
-        texte(ui, pos2(cols[0] + 40.0, cy), Align2::LEFT_CENTER, &if en_cours { tr!("en cours").to_string() } else { jour_mois(w.lundi) }, f(12.0), p.muted);
+        texte(ui, pos2(cols[0] + 40.0 * k, cy), Align2::LEFT_CENTER, &if en_cours { tr!("en cours").to_string() } else { jour_mois(w.lundi) }, f(12.0), p.muted);
         let val = |v: Option<f64>| v.map_or("—".to_string(), un);
         texte(ui, pos2(cols[1], cy), Align2::RIGHT_CENTER, &val(heures(w)), f(13.5), c);
         texte(ui, pos2(cols[2], cy), Align2::RIGHT_CENTER, &val(seances(w)), f(13.5), c);
@@ -183,7 +205,7 @@ fn tableau(ui: &Ui, app: &App, p: &Palette, side: Rect, faire: &mut Faire) {
     filet(ui, pos2(side.left() + 12.0, y + 2.0), pos2(side.right() - 12.0, y + 2.0), trait_);
     // Moyennes des semaines terminées.
     let finies: Vec<&Semaine> = app.semaines.iter().filter(|w| w.lundi <= courant).collect();
-    y += 18.0;
+    y += 18.0 * k;
     if let (Some(a), Some(b)) = (finies.first(), finies.last()) {
         texte(ui, pos2(cols[0], y), Align2::LEFT_CENTER, &tr!("Moy. {a}–{b}", a = sem(a.lundi), b = sem(b.lundi)), f(12.5), p.muted);
         let moy = |g: fn(&Semaine) -> Option<f64>| moyenne(finies.iter().filter_map(|w| g(w)));
@@ -191,21 +213,21 @@ fn tableau(ui: &Ui, app: &App, p: &Palette, side: Rect, faire: &mut Faire) {
         texte(ui, pos2(cols[2], y), Align2::RIGHT_CENTER, &moy(seances).map_or("—".into(), un), fb(12.5), p.text);
         texte(ui, pos2(cols[3], y), Align2::RIGHT_CENTER, &moy(commits).map_or("—".into(), |v| un(v.round())), fb(12.5), p.text);
     }
-    y += 30.0;
-    if y + 100.0 > side.bottom() {
+    y += 30.0 * k;
+    if y + 100.0 * k > side.bottom() {
         return;
     }
     texte(ui, pos2(cols[0], y), Align2::LEFT_CENTER, tr!("SOURCES"), fb(11.0), p.muted);
     let i = &app.infos;
     let sources = sources(i, &app.s.racines);
     let w = app.semaines.get(app.i);
-    for (k, (a, b)) in sources.iter().enumerate() {
-        let yy = y + 22.0 + k as f32 * 20.0;
+    for (j, (a, b)) in sources.iter().enumerate() {
+        let yy = y + (22.0 + j as f32 * 20.0) * k;
         texte(ui, pos2(cols[0], yy), Align2::LEFT_CENTER, a, f(12.0), p.text);
         let ok = b.is_some();
-        let r = texte(ui, pos2(cols[0] + 100.0, yy), Align2::LEFT_CENTER, b.as_deref().unwrap_or(tr!("absente")), f(11.5), p.muted);
+        let r = texte(ui, pos2(cols[0] + 100.0 * k, yy), Align2::LEFT_CENTER, b.as_deref().unwrap_or(tr!("absente")), f(11.5), p.muted);
         // Presse-papiers : le détail de la semaine affichée au survol (pas de place dans le relevé).
-        if k == 3 && ok {
+        if j == 3 && ok {
             if let Some(m) = w.and_then(|w| w.memoire.as_ref()) {
                 let r = Rect::from_min_max(pos2(cols[0], r.top()), pos2(cols[3], r.bottom()));
                 ui.interact(r, Id::unique("src-memoire"), Sense::hover()).on_hover_ui(|ui| {
@@ -235,7 +257,8 @@ fn jours(ui: &mut Ui, p: &Palette, v: &[u32; 7]) {
 }
 
 /// Zone principale (verre 2).
-fn principal(ui: &Ui, app: &App, p: &Palette, main: Rect, faire: &mut Faire) {
+fn principal(ui: &Ui, app: &App, p: &Palette, mi: Mise, main: Rect, faire: &mut Faire) {
+    let e = mi.k;
     let trait_ = p.border;
     let neutre = p.text.gamma_multiply(0.42);
     let v = &app.semaines;
@@ -243,42 +266,46 @@ fn principal(ui: &Ui, app: &App, p: &Palette, main: Rect, faire: &mut Faire) {
     let courant = derniere_semaine();
 
     // --- en-tête : semaine affichée
-    let yb = main.top() + 28.0;
-    let tips = [tr!("Semaine précédente (←)"), tr!("Semaine suivante (→)")];
+    let yb = main.top() + 28.0 * e;
+    let bulle = |nom: &str, id: &str| match app.touches(id) {
+        k if k.is_empty() => nom.to_string(),
+        k => format!("{nom} ({k})"),
+    };
+    let tips = [bulle(tr!("Semaine précédente"), "prec"), bulle(tr!("Semaine suivante"), "suiv")];
     let actifs = [sel > 0, sel + 1 < v.len()];
     for (k, ic) in [Icon::ChevronLeft, Icon::ChevronRight].into_iter().enumerate() {
-        let c = pos2(main.left() + 30.0 + k as f32 * 30.0, yb);
-        let r = zone(ui, Id::unique("nav").with(k), Rect::from_center_size(c, vec2(28.0, 28.0)), false, p, 6.0).on_hover_text(tips[k]);
-        icone(ui, c, 15.0, ic, if actifs[k] { p.text } else { p.muted.gamma_multiply(0.5) });
+        let c = pos2(main.left() + (30.0 + k as f32 * 30.0) * e, yb);
+        let r = zone(ui, Id::unique("nav").with(k), Rect::from_center_size(c, vec2(28.0 * e, 28.0 * e)), false, p, mi.petit()).on_hover_text(&tips[k]);
+        icone(ui, c, 15.0 * e, ic, if actifs[k] { p.text } else { p.muted.gamma_multiply(0.5) });
         if r.clicked() && actifs[k] {
             faire.id = Some(if k == 0 { "prec" } else { "suiv" }.into());
         }
     }
     let dr = main.right() - 20.0;
-    let plus = zone(ui, Id::unique("plus"), Rect::from_center_size(pos2(dr - 8.0, yb), vec2(28.0, 28.0)), false, p, 6.0).on_hover_text(tr!("Menu"));
-    icone(ui, pos2(dr - 8.0, yb), 17.0, Icon::More, p.text);
+    let plus = zone(ui, Id::unique("plus"), Rect::from_center_size(pos2(dr - 8.0 * e, yb), vec2(28.0 * e, 28.0 * e)), false, p, mi.petit()).on_hover_text(tr!("Menu"));
+    icone(ui, pos2(dr - 8.0 * e, yb), 17.0 * e, Icon::More, p.text);
     faire.plus = Some(plus);
-    let rr = zone(ui, Id::unique("recharger"), Rect::from_center_size(pos2(dr - 40.0, yb), vec2(28.0, 28.0)), false, p, 6.0).on_hover_text(tr!("Recharger (F5)"));
-    icone(ui, pos2(dr - 40.0, yb), 16.0, Icon::Refresh, p.text);
+    let rr = zone(ui, Id::unique("recharger"), Rect::from_center_size(pos2(dr - 40.0 * e, yb), vec2(28.0 * e, 28.0 * e)), false, p, mi.petit()).on_hover_text(bulle(tr!("Recharger les données"), "recharger"));
+    icone(ui, pos2(dr - 40.0 * e, yb), 16.0 * e, Icon::Refresh, p.text);
     if rr.clicked() {
         faire.id = Some("recharger".into());
     }
     let Some(w) = v.get(sel).filter(|_| app.charge) else {
-        texte(ui, pos2(main.left() + 82.0, yb), Align2::LEFT_CENTER, tr!("Lecture des données…"), f(15.0), p.muted);
+        texte(ui, pos2(main.left() + 82.0 * e, yb), Align2::LEFT_CENTER, tr!("Lecture des données…"), f(15.0), p.muted);
         return;
     };
-    let gs = texte(ui, pos2(main.left() + 82.0, yb), Align2::LEFT_CENTER, &sem(w.lundi), fb(22.0), p.text);
+    let gs = texte(ui, pos2(main.left() + 82.0 * e, yb), Align2::LEFT_CENTER, &sem(w.lundi), fb(22.0), p.text);
     let gd = texte(ui, pos2(gs.right() + 12.0, yb + 1.0), Align2::LEFT_CENTER, &dates_semaine(w.lundi), f(15.0), p.text);
     let n_sources = [v.iter().any(|w| w.dev.is_some()), v.iter().any(|w| w.jeu.is_some()), v.iter().any(|w| w.sport.is_some()), v.iter().any(|w| w.memoire.is_some())].iter().filter(|b| **b).count();
     let info = tr!("{n} source, {d} dépôts lus en {ms} ms|{n} sources, {d} dépôts lus en {ms} ms", n = n_sources, d = app.infos.depots, ms = app.ms);
     let g = ui.painter().layout_no_wrap(info, f(12.0), p.muted);
-    if dr - 62.0 - g.size().x > gd.right() + 16.0 {
-        ui.painter().galley(pos2(dr - 62.0 - g.size().x, yb - g.size().y / 2.0), g, p.muted);
+    if dr - 62.0 * e - g.size().x > gd.right() + 16.0 {
+        ui.painter().galley(pos2(dr - 62.0 * e - g.size().x, yb - g.size().y / 2.0), g, p.muted);
     }
-    filet(ui, pos2(main.left() + 16.0, main.top() + 54.0), pos2(main.right() - 16.0, main.top() + 54.0), trait_);
+    filet(ui, pos2(main.left() + 16.0, main.top() + 54.0 * e), pos2(main.right() - 16.0, main.top() + 54.0 * e), trait_);
 
     // --- titre et légende
-    let ht = main.top() + 76.0;
+    let ht = main.top() + 76.0 * e;
     if let (Some(a), Some(b)) = (v.first(), v.last()) {
         texte(ui, pos2(main.left() + 20.0, ht), Align2::LEFT_CENTER, &tr!("{n} semaines, de {a} à {b}", n = v.len(), a = sem(a.lundi), b = sem(b.lundi)), fb(14.0), p.text);
     }
@@ -290,7 +317,7 @@ fn principal(ui: &Ui, app: &App, p: &Palette, main: Rect, faire: &mut Faire) {
     ui.painter().rect_filled(Rect::from_center_size(pos2(g2.left() - 12.0, ht), vec2(10.0, 10.0)), cr(1.0), p.accent);
 
     // --- trois séries sur le même axe des semaines
-    let (ax0, ax1) = (main.left() + 74.0, main.right() - 22.0);
+    let (ax0, ax1) = (main.left() + 74.0 * e, main.right() - 22.0);
     let n = v.len().max(1);
     let cw = (ax1 - ax0) / n as f32;
     let cx = |i: usize| ax0 + cw * (i as f32 + 0.5);
@@ -304,21 +331,23 @@ fn principal(ui: &Ui, app: &App, p: &Palette, main: Rect, faire: &mut Faire) {
         (tr!("Dev"), tr!("commits"), tr!("Commits git de l'auteur, sans les fusions."), commits, ed),
     ];
     // 86 points par graphique dans la maquette (fenêtre de 800 points) ; suit la hauteur.
-    let ph = ((main.height() - 510.0) / 3.0).clamp(40.0, 130.0);
-    let p0 = main.top() + 100.0;
-    let bande_bas = p0 + 3.0 * (ph + 40.0) - 18.0;
+    // Écart entre graphiques : 40 points (× taille du texte, × densité).
+    let ecart = 40.0 * e * mi.d;
+    let ph = ((main.height() - 510.0 * e - 3.0 * (ecart - 40.0)) / 3.0).clamp(40.0, 130.0);
+    let p0 = main.top() + 100.0 * e;
+    let bande_bas = p0 + 3.0 * (ph + ecart) - 18.0 * e;
     ui.painter().rect_filled(Rect::from_min_max(pos2(cx(sel) - cw / 2.0, p0), pos2(cx(sel) + cw / 2.0, bande_bas)), cr(3.0), p.accent.gamma_multiply(0.09));
     let mut bas_dernier = 0.0;
     for (k, (titre, unite, aide, g, (max, pas))) in panneaux.iter().enumerate() {
-        let t = p0 + k as f32 * (ph + 40.0);
-        let tt = texte(ui, pos2(main.left() + 20.0, t + 8.0), Align2::LEFT_CENTER, titre, fb(13.5), p.text);
-        let tu = texte(ui, pos2(tt.right() + 8.0, t + 8.0), Align2::LEFT_CENTER, unite, f(12.0), p.muted);
+        let t = p0 + k as f32 * (ph + ecart);
+        let tt = texte(ui, pos2(main.left() + 20.0, t + 8.0 * e), Align2::LEFT_CENTER, titre, fb(13.5), p.text);
+        let tu = texte(ui, pos2(tt.right() + 8.0, t + 8.0 * e), Align2::LEFT_CENTER, unite, f(12.0), p.muted);
         ui.interact(tt.union(tu), Id::unique("unite").with(k), Sense::hover()).on_hover_text(*aide);
-        let (yh, yb) = (t + 26.0, t + 26.0 + ph);
+        let (yh, yb) = (t + 26.0 * e, t + 26.0 * e + ph);
         bas_dernier = yb;
         let yv = |x: f64| yb - (yb - yh) * (x / max) as f32;
         // Fenêtre basse : graduations serrées, seulement 0 et le haut sont écrits.
-        let serre = (yb - yh) * ((*pas / *max) as f32) < 13.0;
+        let serre = (yb - yh) * ((*pas / *max) as f32) < 13.0 * e;
         let mut tk = 0.0;
         while tk <= *max + 1e-9 {
             let yy = yv(tk);
@@ -331,17 +360,17 @@ fn principal(ui: &Ui, app: &App, p: &Palette, main: Rect, faire: &mut Faire) {
         let mut note = k == 1;
         for (i, w) in v.iter().enumerate() {
             let x = cx(i);
-            let col = Rect::from_min_max(pos2(x - cw / 2.0, yh - 12.0), pos2(x + cw / 2.0, yb));
+            let col = Rect::from_min_max(pos2(x - cw / 2.0, yh - 12.0 * e), pos2(x + cw / 2.0, yb));
             let survol = ui.interact(col, Id::unique("barre").with((k, i)), Sense::click());
             if survol.clicked() {
                 faire.id = Some(format!("semaine.{i}"));
             }
             survol.on_hover_ui(|ui| detail(ui, p, w, k));
             let Some(val) = g(w) else {
-                texte(ui, pos2(x, yb - 9.0), Align2::CENTER_CENTER, "—", f(12.0), p.muted);
+                texte(ui, pos2(x, yb - 9.0 * e), Align2::CENTER_CENTER, "—", f(12.0), p.muted);
                 // Sport : la première semaine sans export est nommée, une fois.
                 if std::mem::take(&mut note) {
-                    texte(ui, pos2(x, yb - 26.0), Align2::CENTER_CENTER, tr!("pas d'export"), f(10.5), p.muted);
+                    texte(ui, pos2(x, yb - 26.0 * e), Align2::CENTER_CENTER, tr!("pas d'export"), f(10.5), p.muted);
                 }
                 continue;
             };
@@ -353,30 +382,30 @@ fn principal(ui: &Ui, app: &App, p: &Palette, main: Rect, faire: &mut Faire) {
                 ui.painter().rect_filled(r, cr(1.0), if i == sel { p.accent } else { neutre });
             }
             let lab = if k == 0 { un(val) } else { format!("{}", val as u32) };
-            texte(ui, pos2(x, r.top() - 8.0), Align2::CENTER_CENTER, &lab, if i == sel { fb(11.5) } else { f(11.0) }, if i == sel { p.text } else { p.muted });
+            texte(ui, pos2(x, r.top() - 8.0 * e), Align2::CENTER_CENTER, &lab, if i == sel { fb(11.5) } else { f(11.0) }, if i == sel { p.text } else { p.muted });
         }
     }
     // axe des semaines
     for (i, w) in v.iter().enumerate() {
         let fort = i == sel;
-        texte(ui, pos2(cx(i), bas_dernier + 14.0), Align2::CENTER_CENTER, &sem(w.lundi), if fort { fb(12.0) } else { f(12.0) }, if fort { p.text } else { p.muted });
-        texte(ui, pos2(cx(i), bas_dernier + 30.0), Align2::CENTER_CENTER, &jour_mois(w.lundi), f(10.5), p.muted);
+        texte(ui, pos2(cx(i), bas_dernier + 14.0 * e), Align2::CENTER_CENTER, &sem(w.lundi), if fort { fb(12.0) } else { f(12.0) }, if fort { p.text } else { p.muted });
+        texte(ui, pos2(cx(i), bas_dernier + 30.0 * e), Align2::CENTER_CENTER, &jour_mois(w.lundi), f(10.5), p.muted);
     }
 
     // --- bas : nuage jeu × séances, et constats
-    let yb0 = bas_dernier + 50.0;
+    let yb0 = bas_dernier + 50.0 * e;
     filet(ui, pos2(main.left() + 16.0, yb0), pos2(main.right() - 16.0, yb0), trait_);
     let large = 420.0 * (main.width() / 936.0).min(1.0);
     let nuage = Rect::from_min_max(pos2(main.left() + 20.0, yb0 + 14.0), pos2(main.left() + 20.0 + large, main.bottom() - 14.0));
-    croisement(ui, p, v, sel, courant, nuage, ej, es, neutre);
+    croisement(ui, p, e, v, sel, courant, nuage, ej, es, neutre);
 
     let cx0 = nuage.right() + 28.0;
     filet(ui, pos2(cx0 - 14.0, yb0 + 14.0), pos2(cx0 - 14.0, main.bottom() - 14.0), trait_);
-    texte(ui, pos2(cx0, yb0 + 22.0), Align2::LEFT_CENTER, &tr!("Constats {s}", s = sem(w.lundi)), fb(13.5), p.text);
-    let mut yc = yb0 + 40.0;
+    texte(ui, pos2(cx0, yb0 + 22.0 * e), Align2::LEFT_CENTER, &tr!("Constats {s}", s = sem(w.lundi)), fb(13.5), p.text);
+    let mut yc = yb0 + 40.0 * e;
     let largeur = main.right() - 20.0 - cx0;
     for c in constats(v, sel) {
-        let g = ui.painter().layout_job(job(&c, largeur, 13.0, p.muted, p.text));
+        let g = ui.painter().layout_job(job(&c, largeur, 13.0, app.hab.apparence.taille_texte, p.muted, p.text));
         // Ce qui ne tient pas est coupé (les plus importants viennent d'abord).
         if yc + g.size().y > main.bottom() - 10.0 {
             break;
@@ -390,11 +419,11 @@ fn principal(ui: &Ui, app: &App, p: &Palette, main: Rect, faire: &mut Faire) {
 /// Nuage de points heures de jeu × séances des semaines terminées jusqu'à la semaine affichée,
 /// avec la médiane des heures et la moyenne des séances de part et d'autre (comme les constats).
 #[allow(clippy::too_many_arguments)]
-fn croisement(ui: &Ui, p: &Palette, v: &[Semaine], sel: usize, courant: NaiveDate, nuage: Rect, ej: (f64, f64), es: (f64, f64), neutre: Color32) {
+fn croisement(ui: &Ui, p: &Palette, e: f32, v: &[Semaine], sel: usize, courant: NaiveDate, nuage: Rect, ej: (f64, f64), es: (f64, f64), neutre: Color32) {
     let trait_ = p.border;
     let finies: Vec<(usize, &Semaine)> = v.iter().enumerate().take(sel + 1).filter(|(_, w)| w.lundi <= courant).collect();
     let pts: Vec<(usize, f64, f64)> = finies.iter().filter_map(|(i, w)| Some((*i, heures(w)?, seances(w)?))).collect();
-    let tt = texte(ui, pos2(nuage.left(), nuage.top() + 8.0), Align2::LEFT_CENTER, tr!("Jeu × sport"), fb(13.5), p.text);
+    let tt = texte(ui, pos2(nuage.left(), nuage.top() + 8.0 * e), Align2::LEFT_CENTER, tr!("Jeu × sport"), fb(13.5), p.text);
     let manque: Vec<String> = finies.iter().filter(|(_, w)| heures(w).is_none() || seances(w).is_none()).map(|(_, w)| sem(w.lundi)).collect();
     let mut sous = tr!("{n} semaine terminée|{n} semaines terminées", n = pts.len());
     if !manque.is_empty() {
@@ -403,9 +432,9 @@ fn croisement(ui: &Ui, p: &Palette, v: &[Semaine], sel: usize, courant: NaiveDat
     let g = ui.painter().layout_no_wrap(sous, f(12.0), p.muted);
     // Pas de place (fenêtre étroite) : le titre seul.
     if tt.right() + 15.0 + g.size().x < nuage.right() + 8.0 {
-        ui.painter().galley(pos2(tt.right() + 15.0, nuage.top() + 8.0 - g.size().y / 2.0), g, p.muted);
+        ui.painter().galley(pos2(tt.right() + 15.0, nuage.top() + 8.0 * e - g.size().y / 2.0), g, p.muted);
     }
-    let pl = Rect::from_min_max(pos2(nuage.left() + 34.0, nuage.top() + 46.0), pos2(nuage.right() - 6.0, nuage.bottom() - 30.0));
+    let pl = Rect::from_min_max(pos2(nuage.left() + 34.0 * e, nuage.top() + 46.0 * e), pos2(nuage.right() - 6.0, nuage.bottom() - 30.0 * e));
     if pl.height() < 30.0 {
         return;
     }
@@ -415,7 +444,7 @@ fn croisement(ui: &Ui, p: &Palette, v: &[Semaine], sel: usize, courant: NaiveDat
     for k in 0..=4 {
         let h = ej.0 * k as f64 / 4.0;
         filet(ui, pos2(px(h), pl.top()), pos2(px(h), pl.bottom()), trait_.gamma_multiply(0.5));
-        texte(ui, pos2(px(h), pl.bottom() + 10.0), Align2::CENTER_CENTER, &un(h), f(11.0), p.muted);
+        texte(ui, pos2(px(h), pl.bottom() + 10.0 * e), Align2::CENTER_CENTER, &un(h), f(11.0), p.muted);
     }
     let mut n = 0.0;
     while n <= es.0 + 1e-9 {
@@ -423,8 +452,8 @@ fn croisement(ui: &Ui, p: &Palette, v: &[Semaine], sel: usize, courant: NaiveDat
         texte(ui, pos2(pl.left() - 8.0, py(n)), Align2::RIGHT_CENTER, &un(n), f(11.0), p.muted);
         n += es.1;
     }
-    texte(ui, pos2(pl.right(), pl.bottom() + 24.0), Align2::RIGHT_CENTER, tr!("heures de jeu →"), f(11.0), p.muted);
-    texte(ui, pos2(pl.left() - 30.0, pl.top() - 16.0), Align2::LEFT_CENTER, tr!("séances"), f(11.0), p.muted);
+    texte(ui, pos2(pl.right(), pl.bottom() + 24.0 * e), Align2::RIGHT_CENTER, tr!("heures de jeu →"), f(11.0), p.muted);
+    texte(ui, pos2(pl.left() - 30.0 * e, pl.top() - 16.0 * e), Align2::LEFT_CENTER, tr!("séances"), f(11.0), p.muted);
     let mut xy: Vec<(f64, f64)> = pts.iter().map(|q| (q.1, q.2)).collect();
     if let Some((seuil, haut, bas)) = separer(&mut xy) {
         let trait_fort = Stroke::new(1.5, p.text.gamma_multiply(0.75));

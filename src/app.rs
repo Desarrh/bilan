@@ -11,6 +11,7 @@ use socle::i18n::{self, txt};
 use socle::icons::Icon;
 use socle::theme::{self, Apparence, Habillage, ModeAccent, ModeTheme, Retour, identite};
 use socle::tr;
+use socle::ui::raccourcis::{Entree, Raccourci};
 use socle::ui::{Command, Toasts};
 use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, Sender, channel};
@@ -51,6 +52,8 @@ pub struct Settings {
     pub last_update_check: u64,
     /// Fond d'image, verre, accent, thème (socle v0.2).
     pub apparence: Apparence,
+    /// Raccourcis modifiés (id → texte de `Raccourci::texte`, `None` = aucun) ; absent = défaut.
+    pub raccourcis: std::collections::BTreeMap<String, Option<String>>,
 }
 
 impl Default for Settings {
@@ -68,6 +71,7 @@ impl Default for Settings {
             last_update_check: 0,
             // Le vert de Bilan plutôt qu'une couleur tirée de l'image : les barres de la semaine affichée le portent.
             apparence: Apparence { accent: ModeAccent::Appli, ..Apparence::default() },
+            raccourcis: Default::default(),
         }
     }
 }
@@ -287,6 +291,9 @@ pub struct App {
     palette: socle::ui::Palette,
     aide: bool,
     apparence: bool,
+    /// Fenêtre « Raccourcis » (éditeur) et liste en vigueur.
+    edit_rac: bool,
+    rac: Vec<Entree>,
     maj: Option<socle::update::Release>,
     pub quitter: bool,
 }
@@ -298,7 +305,11 @@ impl App {
         let mut hab = Habillage::new(ctx, identite::BILAN, s.apparence.clone(), theme::system_dark(ctx));
         if socle::testmode::enabled() {
             hab.set_dossier_cache("BilanTest");
+            let d = std::env::temp_dir().join("BilanTest");
+            hab.set_dossier_socle(d.join("Socle"));
+            hab.set_fichier_centre(d.join("niveau-ecran.txt"));
         }
+        let rac = raccourcis(&s);
         let (tx, rx) = channel();
         let mut app = App {
             ctx: ctx.clone(),
@@ -316,6 +327,8 @@ impl App {
             palette: socle::ui::Palette::default(),
             aide: false,
             apparence: false,
+            edit_rac: false,
+            rac,
             maj: None,
             quitter: false,
         };
@@ -338,6 +351,11 @@ impl App {
         // essais : `BILAN_PALETTE=1` (mode test) ouvre la palette Ctrl+K pour la capture
         if socle::testmode::enabled() && std::env::var_os("BILAN_PALETTE").is_some() {
             app.palette.open();
+        }
+        // `BILAN_APPARENCE=1` (mode test) ouvre l'onglet Apparence, `BILAN_RACCOURCIS=1` l'éditeur
+        if socle::testmode::enabled() {
+            app.apparence = std::env::var_os("BILAN_APPARENCE").is_some();
+            app.edit_rac = std::env::var_os("BILAN_RACCOURCIS").is_some();
         }
         app
     }
@@ -423,11 +441,17 @@ impl App {
         }
     }
 
+    /// Touches en vigueur d'un raccourci réglable (texte affiché), vide s'il n'y en a pas.
+    pub fn touches(&self, id: &str) -> String {
+        self.rac.iter().find(|e| e.id == id).and_then(|e| e.raccourci).map_or(String::new(), |r| i18n::keys(&r.texte()))
+    }
+
     fn commandes(&self) -> Vec<Command> {
         let mut v = vec![
-            Command::new("prec", tr!("Semaine précédente")).keys("←").icon(Icon::ArrowLeft),
-            Command::new("suiv", tr!("Semaine suivante")).keys("→").icon(Icon::ArrowRight),
-            Command::new("recharger", tr!("Recharger les données")).keys("F5").icon(Icon::Refresh),
+            Command::new("prec", tr!("Semaine précédente")).keys(self.touches("prec")).icon(Icon::ArrowLeft),
+            Command::new("suiv", tr!("Semaine suivante")).keys(self.touches("suiv")).icon(Icon::ArrowRight),
+            Command::new("recharger", tr!("Recharger les données")).keys(self.touches("recharger")).icon(Icon::Refresh),
+            Command::new("raccourcis", tr!("Modifier les raccourcis")).icon(Icon::Keyboard),
             Command::new("theme", tr!("Basculer le thème clair / sombre")).icon(if self.hab.sombre() { Icon::Sun } else { Icon::Moon }),
             Command::new("auto", if self.s.auto { tr!("Ne plus ouvrir Bilan le lundi") } else { tr!("Ouvrir Bilan chaque lundi") }).icon(Icon::Clock),
             Command::new("sport", tr!("Ouvrir le dossier d'export sport")).icon(Icon::Folder),
@@ -487,6 +511,7 @@ impl App {
             }
             "palette" => self.palette.open(),
             "aide" => self.aide = true,
+            "raccourcis" => self.edit_rac = true,
             _ => {}
         }
     }
@@ -496,16 +521,14 @@ impl App {
         if self.palette.handle_shortcut(&ctx) || self.palette.is_open() || self.aide {
             return;
         }
+        // Pendant la saisie d'un raccourci, l'éditeur prend les touches.
+        if !self.edit_rac {
+            let appuyes: Vec<String> = self.rac.iter().filter(|e| e.raccourci.is_some_and(|r| r.appuye(&ctx))).map(|e| e.id.clone()).collect();
+            for id in appuyes {
+                self.lancer(&id);
+            }
+        }
         let k = |key| ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, key));
-        if k(egui::Key::ArrowLeft) {
-            self.lancer("prec");
-        }
-        if k(egui::Key::ArrowRight) {
-            self.lancer("suiv");
-        }
-        if k(egui::Key::F5) {
-            self.lancer("recharger");
-        }
         if k(egui::Key::F1) {
             self.aide = true;
         }
@@ -528,13 +551,44 @@ impl App {
 
         if self.apparence {
             let mut ouvert = true;
-            egui::Window::new(tr!("Apparence")).open(&mut ouvert).collapsible(false).resizable(false).default_width(380.0).show(&ctx, |ui| {
-                if self.hab.reglages(ui) {
-                    self.s.apparence = self.hab.apparence.clone();
-                    self.saver.touch();
+            // Deux colonnes (fond | texte, disposition, nuit, thèmes) : une seule dépasse la fenêtre.
+            let l = 360.0 * self.hab.apparence.taille_texte.max(1.0);
+            egui::Window::new(tr!("Apparence")).open(&mut ouvert).collapsible(false).resizable(false).show(&ctx, |ui| {
+                {
+                    ui.horizontal_top(|ui| {
+                        let a = ui.vertical(|ui| {
+                            ui.set_width(l);
+                            self.hab.reglages_fond(ui)
+                        });
+                        ui.separator();
+                        let b = ui.vertical(|ui| {
+                            ui.set_width(l);
+                            self.hab.reglages_perso(ui)
+                        });
+                        if a.inner | b.inner {
+                            self.s.apparence = self.hab.apparence.clone();
+                            self.saver.touch();
+                        }
+                    });
                 }
             });
             self.apparence = ouvert;
+        }
+
+        if self.edit_rac {
+            let mut ouvert = true;
+            egui::Window::new(tr!("Raccourcis")).open(&mut ouvert).collapsible(false).resizable(false).show(&ctx, |ui| {
+                if let Some(i) = socle::ui::raccourcis::editeur(ui, &p, egui::Id::unique("bilan-rac"), "Bilan", &mut self.rac) {
+                    let e = &self.rac[i];
+                    if e.raccourci == e.defaut {
+                        self.s.raccourcis.remove(&e.id);
+                    } else {
+                        self.s.raccourcis.insert(e.id.clone(), e.raccourci.map(|r| r.texte()));
+                    }
+                    self.saver.touch();
+                }
+            });
+            self.edit_rac = ouvert;
         }
 
         self.toasts.ui(ui, &p);
@@ -560,6 +614,9 @@ impl App {
         if ui.button(tr!("Apparence…")).clicked() {
             *faire = Some("apparence.ouvrir".into());
         }
+        if ui.button(tr!("Raccourcis…")).clicked() {
+            *faire = Some("raccourcis".into());
+        }
         if let Some(r) = &self.maj {
             if ui.button(tr!("Mettre à jour vers {v}", v = r.version)).clicked() {
                 *faire = Some("maj".into());
@@ -575,6 +632,21 @@ impl App {
         ui.separator();
         ui.label(RichText::new(tr!(txt::VERSIONS, app = APP, v = env!("CARGO_PKG_VERSION"), s = socle::VERSION)).size(theme::taille::META).color(p.muted));
     }
+}
+
+/// Raccourcis réglables (←, →, F5 par défaut), avec ceux que l'utilisateur a changés.
+fn raccourcis(s: &Settings) -> Vec<Entree> {
+    let mut v = vec![
+        Entree::new("prec", tr!("Semaine précédente"), Raccourci::lire("←")),
+        Entree::new("suiv", tr!("Semaine suivante"), Raccourci::lire("→")),
+        Entree::new("recharger", tr!("Recharger les données"), Raccourci::lire("F5")),
+    ];
+    for e in &mut v {
+        if let Some(t) = s.raccourcis.get(&e.id) {
+            e.raccourci = t.as_deref().and_then(Raccourci::lire);
+        }
+    }
+    v
 }
 
 pub const MOIS: [&str; 12] = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
@@ -601,6 +673,17 @@ mod tests {
         assert_eq!(presence("2026-12-10\t300\n2026-12-11\t312\n", j), Some(312));
         assert_eq!(presence("2026-12-10\t300\n", j), None);
         assert_eq!(presence("", j), None);
+    }
+
+    #[test]
+    fn raccourcis_relus() {
+        let mut s = Settings::default();
+        assert_eq!(raccourcis(&s)[0].raccourci.map(|r| r.texte()).as_deref(), Some("←"));
+        s.raccourcis.insert("recharger".into(), Some("Ctrl+R".into()));
+        s.raccourcis.insert("suiv".into(), None);
+        let v = raccourcis(&s);
+        assert_eq!(v[2].raccourci.map(|r| r.texte()).as_deref(), Some("Ctrl+R"));
+        assert_eq!(v[1].raccourci, None);
     }
 
     #[test]
