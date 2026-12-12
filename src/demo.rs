@@ -51,9 +51,9 @@ pub fn semaines(lundis: &[NaiveDate]) -> (Vec<Semaine>, Infos) {
             let jeu = Jeu {
                 minutes: (JEU_H[k] * 60.0) as u32,
                 top: if detail {
-                    vec![("Hades II".into(), 210), ("Balatro".into(), 120), ("Satisfactory".into(), 60)]
+                    vec![("Star Racer".into(), 210), ("Card Quest".into(), 120), ("Factory Builder".into(), 60)]
                 } else {
-                    vec![("Hades II".into(), (JEU_H[k] * 36.0) as u32), ("Balatro".into(), (JEU_H[k] * 24.0) as u32)]
+                    vec![("Star Racer".into(), (JEU_H[k] * 36.0) as u32), ("Card Quest".into(), (JEU_H[k] * 24.0) as u32)]
                 },
             };
             let sport = SEANCES[k].map(|n| {
