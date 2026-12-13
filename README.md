@@ -2,8 +2,6 @@
 
 **[⬇ Télécharger Recap.exe / Download](https://github.com/Desarrh/recap/releases/latest/download/Recap.exe)**
 
-Part of [Copper](https://github.com/Desarrh/copper), a set of small Windows apps · [Recap page with screenshots](https://github.com/Desarrh/copper/blob/main/docs/bilan.md)
-
 Weekly review for Windows (formerly Bilan) that crosses sport, gaming, dev and (later) video data into one page, with plain factual findings
 ("3 sessions, 0 on weeks with more than 15 h of gaming"). Rust + egui, CPU rendering, single portable exe, everything stays local.
 
